@@ -219,19 +219,30 @@ class OrderService
             ->get();
     }
 
-    public function visitorStatus(string $code, string $phone): ?Order
+    public function visitorStatus(?string $code, string $phone, ?string $name = null): ?Order
     {
-        $digits = preg_replace('/\D+/', '', $phone) ?? '';
-        $code = trim($code);
+        $digits = preg_replace('/D+/', '', $phone) ?? '';
+        $code = trim((string) $code);
+        $name = trim((string) $name);
 
-        if ($code === '' || $digits === '') {
+        if ($digits === '' || ($code === '' && $name === '')) {
             return null;
         }
 
         return Order::query()
             ->with('items')
-            ->where('code', $code)
             ->where('customer_phone', $digits)
+            ->where(function ($inner) use ($code, $name) {
+                if ($code !== '') {
+                    $inner->whereRaw('LOWER(code) = ?', [strtolower($code)])
+                        ->orWhereRaw('LOWER(customer_name) = ?', [strtolower($code)]);
+                }
+                if ($name !== '') {
+                    $method = $code !== '' ? 'orWhereRaw' : 'whereRaw';
+                    $inner->{$method}('LOWER(customer_name) = ?', [strtolower($name)]);
+                }
+            })
+            ->latest('id')
             ->first();
     }
 

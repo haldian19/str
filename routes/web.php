@@ -39,6 +39,9 @@ Route::get('/ajax/visitor/bootstrap', [BootstrapController::class, 'visitor'])->
 Route::post('/ajax/visitor/orders', [OrderController::class, 'visitorStore'])
     ->middleware('throttle:20,1')
     ->name('visitor.orders');
+Route::get('/ajax/visitor/orders/status', [OrderController::class, 'visitorStatus'])
+    ->middleware('throttle:30,1')
+    ->name('visitor.orders.status');
 
 /*
 |--------------------------------------------------------------------------

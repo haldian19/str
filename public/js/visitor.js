@@ -13,6 +13,8 @@
         proofFile: null,
         step: 1,
         orders: [],
+        lastOrder: null,
+        statusTimer: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -58,6 +60,25 @@
         }, 3500);
     }
 
+    const LAST_ORDER_KEY = 'starbas_visitor_last_order';
+
+    function saveLastOrder(order) {
+        if (!order || !order.code || !order.customer_phone) return;
+        try { localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order)); } catch (_) {}
+    }
+    function loadLastOrder() {
+        try {
+            const raw = localStorage.getItem(LAST_ORDER_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || !parsed.code || !parsed.customer_phone) return null;
+            return parsed;
+        } catch (_) { return null; }
+    }
+    function clearLastOrder() {
+        try { localStorage.removeItem(LAST_ORDER_KEY); } catch (_) {}
+    }
+
     // ---------- Bootstrap ----------
     async function boot() {
         try {
@@ -76,6 +97,16 @@
             renderCategoryChips();
             renderProducts();
             renderCart();
+
+            const saved = loadLastOrder();
+            if (saved) {
+                state.lastOrder = saved;
+                renderOrderStatus(saved, 'Memuat status pesanan terakhir...');
+                setStep(4);
+                startStatusPolling();
+                return;
+            }
+
             setStep(1);
         } catch (exception) {
             toast(exception.message || 'Gagal memuat menu.', 'error');
@@ -220,7 +251,7 @@
                             <span class="visitor-price">${money(menu.price)}</span>
                             ${disabled
                                 ? '<span class="badge badge-out">Habis</span>'
-                                : `<button class="btn btn-primary btn-sm" data-add="${menu.id}">Tambah</button>`}
+                                : `<button class="btn btn-primary btn-sm visitor-add-btn" data-add="${menu.id}"><i class="fa-solid fa-plus"></i><span>Tambah</span></button>`}
                         </div>
                     </div>
                 </div>`;
@@ -343,8 +374,29 @@
         });
         $('payment-items').innerHTML = rows.join('');
 
-        $('qris-image').src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=0&data='
-            + encodeURIComponent(`STARBAS-COFFEE-QRIS|${value.name}|${summary.total}`);
+        const qrData = `STARBAS-COFFEE|QRIS|${value.name}|${value.phone}|${summary.total}`;
+        const qrImg = $('qris-image');
+        const qrFallback = $('qris-fallback');
+        const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=10&data=' + encodeURIComponent(qrData);
+        const qrAltUrl = 'https://quickchart.io/qr?size=260&margin=1&text=' + encodeURIComponent(qrData);
+        if (qrFallback) qrFallback.style.display = 'none';
+        if (qrImg) {
+            qrImg.style.display = 'block';
+            qrImg.onerror = () => {
+                if (qrImg.dataset.fallbackTried === '1') {
+                    qrImg.style.display = 'none';
+                    if (qrFallback) qrFallback.style.display = 'block';
+                    return;
+                }
+                qrImg.dataset.fallbackTried = '1';
+                qrImg.src = qrAltUrl;
+            };
+            qrImg.onload = () => { if (qrFallback) qrFallback.style.display = 'none'; qrImg.style.display = 'block'; };
+            qrImg.dataset.fallbackTried = '';
+            // set src after handlers to avoid missed cached-load edge cases
+            qrImg.src = qrUrl;
+            if (qrImg.complete && qrImg.naturalWidth > 0) { if (qrFallback) qrFallback.style.display = 'none'; qrImg.style.display = 'block'; }
+        }
 
         renderCart();
     }
@@ -407,6 +459,106 @@
         acceptProof(file);
     });
 
+
+    function stopStatusPolling() {
+        if (state.statusTimer) {
+            clearInterval(state.statusTimer);
+            state.statusTimer = null;
+        }
+    }
+
+    function statusInfo(status) {
+        const map = {
+            pending_verification: { label: 'Menunggu verifikasi pembayaran oleh kasir.', step: 1, done: false },
+            processing: { label: 'Pembayaran terverifikasi. Pesanan sedang diproses.', step: 2, done: false },
+            completed: { label: 'Pesanan selesai. Silakan ambil/terima pesanan Anda.', step: 3, done: true },
+            cancelled: { label: 'Pesanan dibatalkan. Silakan hubungi kasir untuk bantuan.', step: 1, done: true, cancelled: true },
+        };
+        return map[status] || { label: 'Status pesanan diperbarui.', step: 1, done: false };
+    }
+
+    function renderOrderStatus(order, message) {
+        if (!order) return;
+        $('success-code').textContent = order.code || '-';
+        const info = statusInfo(order.status);
+        $('success-message').textContent = message || info.label;
+        $('status-name').textContent = order.customer_name || state.lastOrder?.name || '-';
+        $('status-phone').textContent = order.customer_phone || state.lastOrder?.phone || '-';
+        $('status-method').textContent = order.payment_method || 'QRIS';
+        $('status-total').textContent = money(order.total || 0);
+
+        const items = order.items || [];
+        $('status-items').innerHTML = items.length
+            ? items.map((item) => `
+                <div class="proof-item-row">
+                    <span>${esc(item.name || item.menu_name)} <span class="muted">x${num(item.qty)}</span></span>
+                    <strong>${money(item.line_total || (num(item.price) * num(item.qty)))}</strong>
+                </div>`).join('')
+            : '<div class="muted">Detail item tidak tersedia.</div>';
+
+        const noteWrap = $('status-note-wrap');
+        if (order.note) {
+            noteWrap.style.display = '';
+            $('status-note').textContent = order.note;
+        } else {
+            noteWrap.style.display = 'none';
+            $('status-note').textContent = '';
+        }
+
+        const steps = ['pending_verification', 'processing', 'completed'];
+        const activeIndex = steps.indexOf(order.status);
+        document.querySelectorAll('[data-status-step]').forEach((el) => {
+            const stepStatus = el.dataset.statusStep;
+            const idx = steps.indexOf(stepStatus);
+            el.classList.toggle('active', idx === activeIndex);
+            el.classList.toggle('done', activeIndex > idx || (order.status === 'completed' && idx === activeIndex));
+            el.classList.toggle('cancelled', order.status === 'cancelled');
+        });
+        document.querySelectorAll('.status-line').forEach((line, idx) => {
+            line.classList.toggle('active', activeIndex > idx);
+            line.classList.toggle('cancelled', order.status === 'cancelled');
+        });
+    }
+
+    async function fetchOrderStatus() {
+        if (!state.lastOrder || !window.STARBAS_VISITOR.statusUrl) return;
+        try {
+            const url = window.STARBAS_VISITOR.statusUrl
+                + '?code=' + encodeURIComponent(state.lastOrder.code)
+                + '&phone=' + encodeURIComponent(state.lastOrder.phone);
+            const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const data = await response.json().catch(() => ({}));
+            if (response.status === 404) {
+                stopStatusPolling();
+                $('success-message').textContent = 'Pesanan tidak ditemukan. Pastikan kode pesanan dan nomor HP benar.';
+                return;
+            }
+            if (!response.ok) return;
+            if (data.order) {
+                state.lastOrder = {
+                    ...(state.lastOrder || {}),
+                    ...data.order,
+                    code: data.order.code || state.lastOrder?.code,
+                    customer_phone: data.order.customer_phone || state.lastOrder?.customer_phone || state.lastOrder?.phone,
+                    customer_name: data.order.customer_name || state.lastOrder?.customer_name || state.lastOrder?.name,
+                };
+                saveLastOrder(state.lastOrder);
+                renderOrderStatus(state.lastOrder);
+                if (['completed', 'cancelled'].includes(state.lastOrder.status)) {
+                    stopStatusPolling();
+                }
+            }
+        } catch (error) {
+            // silent poll failure
+        }
+    }
+
+    function startStatusPolling() {
+        stopStatusPolling();
+        fetchOrderStatus();
+        state.statusTimer = setInterval(fetchOrderStatus, 5000);
+    }
+
     // Submit
     $('visitor-submit').addEventListener('click', async () => {
         if (!state.cart.size) {
@@ -446,11 +598,34 @@
         try {
             const data = await api(window.STARBAS_VISITOR.orderUrl, { method: 'POST', body: form });
             const order = data.order || {};
+            const summary = totals();
+            const items = [];
+            state.cart.forEach((qty, menuId) => {
+                const menu = menuById(menuId);
+                const price = num(menu?.price);
+                items.push({
+                    name: menu?.name || 'Menu',
+                    qty,
+                    price,
+                    line_total: price * qty,
+                });
+            });
 
             state.orders.push(order);
-            $('success-code').textContent = order.code || '-';
-            $('success-message').textContent = data.message || 'Menunggu verifikasi pembayaran oleh kasir.';
+            state.lastOrder = {
+                code: order.code,
+                customer_name: value.name,
+                customer_phone: value.phone,
+                payment_method: 'QRIS',
+                total: summary.total,
+                note: $('payment-note').value.trim(),
+                status: order.status || 'pending_verification',
+                items,
+            };
+            saveLastOrder(state.lastOrder);
+            renderOrderStatus(state.lastOrder, data.message || 'Menunggu verifikasi pembayaran oleh kasir.');
             setStep(4);
+            startStatusPolling();
 
             state.cart.clear();
             state.proofFile = null;
@@ -469,6 +644,9 @@
     });
 
     $('visitor-new-order').addEventListener('click', () => {
+        stopStatusPolling();
+        clearLastOrder();
+        state.lastOrder = null;
         state.cart.clear();
         state.category = 'Semua';
         renderCategoryChips();
@@ -477,6 +655,62 @@
         updateGreeting();
         setStep(1);
     });
+
+    const toggleLookupBtn = $('toggle-lookup-btn');
+    const lookupFormWrap = $('lookup-form-wrap');
+    if (toggleLookupBtn && lookupFormWrap) {
+        toggleLookupBtn.addEventListener('click', () => {
+            const show = lookupFormWrap.style.display === 'none';
+            lookupFormWrap.style.display = show ? '' : 'none';
+            toggleLookupBtn.innerHTML = show
+                ? '<i class="fa-solid fa-xmark"></i> Tutup'
+                : '<i class="fa-solid fa-magnifying-glass"></i> Cek Status Pesanan';
+            if (show) $('lookup-code')?.focus();
+        });
+    }
+
+    const lookupBtn = $('lookup-order-btn');
+    if (lookupBtn) {
+        lookupBtn.addEventListener('click', async () => {
+            const codeOrName = ($('lookup-code').value || '').trim();
+            const phone = ($('lookup-phone').value || '').trim();
+            if (!codeOrName || !phone) {
+                toast('Masukkan kode pesanan/nama dan nomor HP.', 'error');
+                return;
+            }
+            lookupBtn.disabled = true;
+            lookupBtn.textContent = 'Mengecek...';
+            try {
+                const params = new URLSearchParams();
+                if (/^QR-/i.test(codeOrName)) params.set('code', codeOrName);
+                else params.set('name', codeOrName);
+                // also send as code fallback for mixed input; backend accepts either
+                if (!params.has('code')) params.set('code', codeOrName);
+                params.set('phone', phone);
+                const url = window.STARBAS_VISITOR.statusUrl + '?' + params.toString();
+                const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.message || 'Pesanan tidak ditemukan.');
+                if (data.order) {
+                    state.lastOrder = {
+                        ...data.order,
+                        code: data.order.code || codeOrName,
+                        customer_phone: data.order.customer_phone || phone,
+                        customer_name: data.order.customer_name || codeOrName,
+                    };
+                    saveLastOrder(state.lastOrder);
+                    renderOrderStatus(state.lastOrder, 'Status pesanan ditemukan.');
+                    setStep(4);
+                    startStatusPolling();
+                }
+            } catch (error) {
+                toast(error.message || 'Gagal mengecek status pesanan.', 'error');
+            } finally {
+                lookupBtn.disabled = false;
+                lookupBtn.textContent = 'Cek Status';
+            }
+        });
+    }
 
     // ---------- Init ----------
     boot();

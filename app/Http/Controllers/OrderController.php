@@ -57,6 +57,42 @@ class OrderController extends Controller
         ]);
     }
 
+    public function visitorStatus(Request $request, OrderService $orders)
+    {
+        $validated = $request->validate([
+            'code' => ['nullable', 'string', 'max:40', 'required_without:name'],
+            'name' => ['nullable', 'string', 'max:80', 'required_without:code'],
+            'phone' => ['required', 'string', 'max:24'],
+        ]);
+
+        $order = $orders->visitorStatus($validated['code'] ?? null, $validated['phone'], $validated['name'] ?? null);
+
+        if (! $order) {
+            return response()->json(['message' => 'Pesanan tidak ditemukan. Coba gunakan kode pesanan atau nama dengan nomor HP yang sama.'], 404);
+        }
+
+        return response()->json([
+            'order' => [
+                'code' => $order->code,
+                'customer_name' => $order->customer_name,
+                'customer_phone' => $order->customer_phone,
+                'status' => $order->status,
+                'payment_method' => $order->payment_method,
+                'total' => $order->total,
+                'note' => $order->note,
+                'created_at' => $order->created_at?->toIso8601String(),
+                'verified_at' => $order->verified_at?->toIso8601String(),
+                'paid_at' => $order->paid_at?->toIso8601String(),
+                'items' => $order->items->map(fn ($item) => [
+                    'name' => $item->menu_name,
+                    'qty' => $item->qty,
+                    'price' => $item->price,
+                    'line_total' => $item->line_total,
+                ])->values(),
+            ],
+        ]);
+    }
+
     public function verify(Order $order, OrderService $orders, Request $request)
     {
         $updated = $orders->verify($order, $request->user());

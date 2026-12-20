@@ -3,11 +3,60 @@
 @section('title', 'Starbas Coffee - Staff')
 
 @section('content')
-<div class="app-shell">
-    <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="Buka menu" aria-expanded="false" aria-controls="main-nav">
+    <script>
+      (function () {
+        function closeNav() {
+          var sidebar = document.getElementById('app-sidebar');
+          var bd = document.getElementById('sidebar-backdrop');
+          var toggles = [document.getElementById('mobile-nav-toggle'), document.getElementById('mobile-nav-toggle-inline')].filter(Boolean);
+          if (sidebar) sidebar.classList.remove('open');
+          if (bd) bd.classList.remove('show');
+          toggles.forEach(function (btn) { btn.setAttribute('aria-expanded', 'false'); });
+        }
+        function openNav() {
+          var sidebar = document.getElementById('app-sidebar');
+          var bd = document.getElementById('sidebar-backdrop');
+          var toggles = [document.getElementById('mobile-nav-toggle'), document.getElementById('mobile-nav-toggle-inline')].filter(Boolean);
+          if (sidebar) sidebar.classList.add('open');
+          if (bd) bd.classList.add('show');
+          toggles.forEach(function (btn) { btn.setAttribute('aria-expanded', 'true'); });
+        }
+        window.__toggleStaffNav = function (event) {
+          if (event && event.__starbasNavHandled) return false;
+          if (event) {
+            event.__starbasNavHandled = true;
+            if (event.preventDefault) event.preventDefault();
+            if (event.stopPropagation) event.stopPropagation();
+          }
+          var now = Date.now();
+          if (window.__starbasNavLastToggle && (now - window.__starbasNavLastToggle) < 350) return false;
+          window.__starbasNavLastToggle = now;
+          var sidebar = document.getElementById('app-sidebar');
+          if (!sidebar) return false;
+          if (sidebar.classList.contains('open')) closeNav(); else openNav();
+          return false;
+        };
+        window.__closeStaffNav = closeNav;
+        function handle(event) {
+          var t = event.target;
+          if (!t || !t.closest) return;
+          var toggle = t.closest('#mobile-nav-toggle, #mobile-nav-toggle-inline');
+          var closeBtn = t.closest('#sidebar-close');
+          var backdrop = t.closest('#sidebar-backdrop');
+          var navItem = t.closest('#main-nav .nav-item');
+          if (toggle) return window.__toggleStaffNav(event);
+          if (closeBtn || backdrop) { if (event.__starbasNavHandled) return; event.__starbasNavHandled = true; closeNav(); return; }
+          if (navItem && window.innerWidth <= 860) { closeNav(); }
+        }
+        document.addEventListener('click', handle, true);
+        document.addEventListener('touchend', function(e){ var t=e.target; if(t && t.closest && t.closest('#mobile-nav-toggle, #mobile-nav-toggle-inline')) handle(e); }, {capture:true, passive:false});
+      })();
+    </script>
+    <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="Buka menu" aria-expanded="false" aria-controls="main-nav" onclick="return window.__toggleStaffNav ? window.__toggleStaffNav(event) : false" style="z-index:9999;pointer-events:auto;">
         <i class="fa-solid fa-bars" aria-hidden="true"></i>
     </button>
     <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="app-shell">
     <aside class="sidebar" id="app-sidebar">
         <div class="sidebar-top">
             <div class="brand">
@@ -82,14 +131,21 @@
                         <div class="summary-row total-row"><span>Total</span><span id="cart-total">Rp 0</span></div>
 
                         <div class="payment-methods" style="grid-template-columns:1fr 1fr">
-                            <button class="pay-btn active" data-method="Tunai">Tunai</button>
-                            <button class="pay-btn" data-method="QRIS">QRIS</button>
+                            <button type="button" class="pay-btn active" data-method="Tunai">Tunai</button>
+                            <button type="button" class="pay-btn" data-method="QRIS">QRIS</button>
                         </div>
 
                         <div id="cash-row">
                             <label class="muted" for="staff-cash">Uang diterima</label>
                             <input class="input" id="staff-cash" type="number" min="0" step="500" placeholder="0">
                             <div class="summary-row" style="margin-top:8px"><span>Kembalian</span><span id="cart-change">Rp 0</span></div>
+                        </div>
+
+                        <div id="staff-qris-row" class="qris-box" style="display:none;margin-top:10px;padding:14px">
+                            <div style="font-weight:700;margin-bottom:4px">Scan QRIS</div>
+                            <img id="staff-qris-image" class="qris-image" src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=STARBAS-COFFEE-QRIS&margin=10" alt="QRIS Starbas Coffee" loading="eager" decoding="async">
+                            <div id="staff-qris-fallback" class="qris-fallback">QR tidak bisa dimuat. Coba refresh halaman.</div>
+                            <p class="muted" style="margin:10px 0 0">Total bayar: <strong id="staff-qris-total">Rp 0</strong></p>
                         </div>
 
                         <input class="input" id="staff-note" maxlength="200" placeholder="Catatan pesanan (opsional)">
@@ -431,15 +487,36 @@
     <div class="modal proof-modal">
         <div class="modal-head"><h3 id="proof-modal-title">Bukti Pembayaran</h3><button class="icon-btn" data-close="proof-modal"><i class="fa-solid fa-xmark"></i></button></div>
         <div class="modal-body proof-modal-body">
-            <img id="proof-modal-image" class="proof-image" alt="Bukti pembayaran" src="">
+            <div class="proof-detail-grid">
+                <div class="proof-detail">
+                    <div class="proof-meta">
+                        <div class="proof-meta-row"><span class="muted">No. Pesanan</span><strong id="proof-order-code">-</strong></div>
+                        <div class="proof-meta-row"><span class="muted">Nama</span><strong id="proof-order-name">-</strong></div>
+                        <div class="proof-meta-row"><span class="muted">No. Telepon</span><strong id="proof-order-phone">-</strong></div>
+                        <div class="proof-meta-row"><span class="muted">Metode Bayar</span><strong id="proof-order-method">-</strong></div>
+                        <div class="proof-meta-row"><span class="muted">Total</span><strong id="proof-order-total">-</strong></div>
+                        <div class="proof-meta-row"><span class="muted">Status</span><strong id="proof-order-status">-</strong></div>
+                    </div>
+                    <div class="proof-items-block">
+                        <div class="muted" style="margin-bottom:8px;font-weight:600">Pesanan</div>
+                        <div id="proof-order-items" class="proof-items"></div>
+                    </div>
+                    <div id="proof-order-note-wrap" class="proof-note" style="display:none">
+                        <div class="muted" style="margin-bottom:4px;font-weight:600">Catatan</div>
+                        <div id="proof-order-note"></div>
+                    </div>
+                </div>
+                <div class="proof-image-wrap">
+                    <div class="muted" style="margin-bottom:8px;font-weight:600">Bukti Pembayaran</div>
+                    <img id="proof-modal-image" class="proof-image" alt="Bukti pembayaran" src="">
+                </div>
+            </div>
             <div class="modal-actions">
-                
                 <button type="button" class="btn btn-primary" data-close="proof-modal">Tutup</button>
             </div>
         </div>
     </div>
 </div>
-
 <!-- MODAL: RESEP -->
 <div class="modal-backdrop hidden" id="recipe-modal">
     <div class="modal">

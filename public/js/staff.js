@@ -126,7 +126,6 @@
         renderProducts();
         renderCart();
         renderIncoming();
-        renderShiftOptions();
         renderMenuStockTable();
         renderIngredients();
         renderRecipes();
@@ -135,6 +134,62 @@
         fillSettingsForm();
         initInvTabs();
     initMobileNav();
+    // Re-bind global toggle in case an earlier inline handler was overwritten by a different signature
+    // (the inline markup also guards this, but keep JS fallback consistent).
+    window.__toggleStaffNav = function (event) {
+        if (event) {
+            if (event.__starbasNavHandled) return false;
+            event.__starbasNavHandled = true;
+            if (event.preventDefault) event.preventDefault();
+            if (event.stopPropagation) event.stopPropagation();
+            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+        }
+        const now = Date.now();
+        if (window.__starbasNavLastToggle && (now - window.__starbasNavLastToggle) < 350) return false;
+        window.__starbasNavLastToggle = now;
+        const sidebar = document.getElementById('app-sidebar');
+        const backdropEl = document.getElementById('sidebar-backdrop');
+        const toggles = [document.getElementById('mobile-nav-toggle'), document.getElementById('mobile-nav-toggle-inline')].filter(Boolean);
+        if (!sidebar) return false;
+        const isOpen = sidebar.classList.contains('open');
+        if (isOpen) {
+            sidebar.classList.remove('open');
+            if (backdropEl) backdropEl.classList.remove('show');
+            toggles.forEach((b) => b.setAttribute('aria-expanded', 'false'));
+        } else {
+            sidebar.classList.add('open');
+            if (backdropEl) backdropEl.classList.add('show');
+            toggles.forEach((b) => b.setAttribute('aria-expanded', 'true'));
+        }
+        return false;
+    };
+    // Fallback delegation (mobile/touch safety)
+    if (!window.__starbasNavDelegationBound) {
+        window.__starbasNavDelegationBound = true;
+        const handleNavTap = (event) => {
+            if (event.__starbasNavHandled) return;
+            const toggle = event.target.closest('#mobile-nav-toggle, #mobile-nav-toggle-inline');
+            const closeBtn = event.target.closest('#sidebar-close');
+            const backdrop = event.target.closest('#sidebar-backdrop');
+            const navItem = event.target.closest('#main-nav .nav-item');
+            if (!toggle && !closeBtn && !backdrop && !(navItem && window.innerWidth <= 860)) return;
+
+            const now = Date.now();
+            if (window.__starbasNavLastTouch && (now - window.__starbasNavLastTouch) < 450 && event.type === 'click') return;
+            if (event.type === 'touchend') window.__starbasNavLastTouch = now;
+
+            const sidebar = document.getElementById('app-sidebar');
+            const backdropEl = document.getElementById('sidebar-backdrop');
+            const toggles = [document.getElementById('mobile-nav-toggle'), document.getElementById('mobile-nav-toggle-inline')].filter(Boolean);
+            const open = () => { if (sidebar) sidebar.classList.add('open'); if (backdropEl) backdropEl.classList.add('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'true')); };
+            const close = () => { if (sidebar) sidebar.classList.remove('open'); if (backdropEl) backdropEl.classList.remove('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'false')); };
+            if (toggle) { event.__starbasNavHandled = true; event.preventDefault(); event.stopPropagation(); sidebar && sidebar.classList.contains('open') ? close() : open(); return; }
+            if (closeBtn || (backdrop && backdropEl && event.target === backdropEl)) { event.__starbasNavHandled = true; event.preventDefault(); close(); return; }
+            if (navItem && window.innerWidth <= 860) { close(); }
+        };
+        document.addEventListener('click', handleNavTap, true);
+        document.addEventListener('touchend', handleNavTap, { capture: true, passive: false });
+    }
     }
 
     function applyUser() {
@@ -158,18 +213,60 @@
         const backdrop = $('sidebar-backdrop');
         const toggles = [$('mobile-nav-toggle'), $('mobile-nav-toggle-inline')].filter(Boolean);
         const closeBtn = $('sidebar-close');
-        const open = () => { sidebar && sidebar.classList.add('open'); backdrop && backdrop.classList.add('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'true')); };
-        const close = () => { sidebar && sidebar.classList.remove('open'); backdrop && backdrop.classList.remove('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'false')); };
-        toggles.forEach((btn) => btn.addEventListener('click', () => (sidebar && sidebar.classList.contains('open') ? close() : open())));
-        if (closeBtn) closeBtn.addEventListener('click', close);
-        if (backdrop) backdrop.addEventListener('click', close);
-        document.querySelectorAll('#main-nav .nav-item').forEach((item) => item.addEventListener('click', () => { if (window.innerWidth <= 860) close(); }));
-        window.addEventListener('resize', () => { if (window.innerWidth > 860) close(); });
+        if (!sidebar || toggles.length === 0) return;
+        const open = () => { sidebar.classList.add('open'); if (backdrop) backdrop.classList.add('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'true')); };
+        const close = () => { sidebar.classList.remove('open'); if (backdrop) backdrop.classList.remove('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'false')); };
+        toggles.forEach((btn) => {
+            if (btn.dataset.boundNav === '1') return;
+            btn.dataset.boundNav = '1';
+            btn.addEventListener('click', (event) => {
+                // Primary toggle is handled by inline onclick/global handler to avoid double-toggle.
+                if (window.__toggleStaffNav) return;
+                if (event.__starbasNavHandled) return;
+                event.__starbasNavHandled = true;
+                event.preventDefault();
+                sidebar.classList.contains('open') ? close() : open();
+            });
+        });
+        if (closeBtn && closeBtn.dataset.boundNav !== '1') { closeBtn.dataset.boundNav = '1'; closeBtn.addEventListener('click', close); }
+        if (backdrop && backdrop.dataset.boundNav !== '1') { backdrop.dataset.boundNav = '1'; backdrop.addEventListener('click', close); }
+        document.querySelectorAll('#main-nav .nav-item').forEach((item) => {
+            if (item.dataset.boundNavClose === '1') return;
+            item.dataset.boundNavClose = '1';
+            item.addEventListener('click', () => { if (window.innerWidth <= 860) close(); });
+        });
+        if (!window.__starbasNavResizeBound) {
+            window.__starbasNavResizeBound = true;
+            window.addEventListener('resize', () => { if (window.innerWidth > 860) close(); });
+        }
     }
 
-    function openProofModal(url, code) {
-        $('proof-modal-title').textContent = code ? 'Bukti Pembayaran · ' + code : 'Bukti Pembayaran';
-        $('proof-modal-image').src = url;
+    function openProofModal(orderId) {
+        const order = state.incoming.find((item) => Number(item.id) === Number(orderId));
+        if (!order) return;
+        $('proof-modal-title').textContent = 'Detail Pesanan · ' + (order.code || '-');
+        $('proof-order-code').textContent = order.code || '-';
+        $('proof-order-name').textContent = order.customer_name || '-';
+        $('proof-order-phone').textContent = order.customer_phone || '-';
+        $('proof-order-method').textContent = order.payment_method || '-';
+        $('proof-order-total').textContent = money(order.total);
+        const statusMap = { pending_verification: 'Menunggu verifikasi', processing: 'Sedang diproses', completed: 'Selesai', cancelled: 'Dibatalkan' };
+        $('proof-order-status').textContent = statusMap[order.status] || order.status || '-';
+        const items = (order.items || []).map((item) => `
+            <div class="proof-item-row">
+                <span>${esc(item.menu_name)} <span class="muted">x${num(item.qty)}</span></span>
+                <strong>${money(item.line_total || (num(item.price) * num(item.qty)))}</strong>
+            </div>`).join('');
+        $('proof-order-items').innerHTML = items || '<div class="muted">Tidak ada item.</div>';
+        const noteWrap = $('proof-order-note-wrap');
+        if (order.note) {
+            noteWrap.style.display = '';
+            $('proof-order-note').textContent = order.note;
+        } else {
+            noteWrap.style.display = 'none';
+            $('proof-order-note').textContent = '';
+        }
+        $('proof-modal-image').src = order.proof_url || '';
         openModal('proof-modal');
     }
 
@@ -347,10 +444,44 @@
         updateChange();
     }
 
+    function updateStaffQris() {
+        const row = $('staff-qris-row');
+        const img = $('staff-qris-image');
+        const fallback = $('staff-qris-fallback');
+        const totalEl = $('staff-qris-total');
+        if (!row) return;
+        const totals = cartTotals();
+        if (totalEl) totalEl.textContent = money(totals.total);
+        const isQris = state.paymentMethod === 'QRIS';
+        row.style.display = isQris ? 'block' : 'none';
+        const cashRow = $('cash-row');
+        if (cashRow) cashRow.style.display = isQris ? 'none' : '';
+        if (!isQris || !img) return;
+        const data = 'STARBAS-COFFEE|QRIS|KASIR|' + totals.total;
+        const url = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=' + encodeURIComponent(data);
+        const alt = 'https://quickchart.io/qr?size=240&margin=1&text=' + encodeURIComponent(data);
+        if (fallback) fallback.style.display = 'none';
+        img.style.display = 'block';
+        img.onerror = () => {
+            if (img.dataset.fallbackTried === '1') {
+                img.style.display = 'none';
+                if (fallback) fallback.style.display = 'block';
+                return;
+            }
+            img.dataset.fallbackTried = '1';
+            img.src = alt;
+        };
+        img.onload = () => { img.style.display = 'block'; if (fallback) fallback.style.display = 'none'; };
+        img.dataset.fallbackTried = '';
+        img.src = url;
+        if (img.complete && img.naturalWidth > 0) { img.style.display = 'block'; if (fallback) fallback.style.display = 'none'; }
+    }
+
     function updateChange() {
         const totals = cartTotals();
         const paid = num($('staff-cash').value);
         $('cart-change').textContent = money(Math.max(0, paid - totals.total));
+        updateStaffQris();
     }
 
     document.querySelectorAll('.pay-btn').forEach((button) => {
@@ -359,7 +490,7 @@
             document.querySelectorAll('.pay-btn').forEach((item) => {
                 item.classList.toggle('active', item === button);
             });
-            $('cash-row').style.display = state.paymentMethod === 'Tunai' ? '' : 'none';
+            updateStaffQris();
         });
     });
 
@@ -494,7 +625,7 @@
             }).join('');
 
             const proof = order.proof_url
-                ? `<button type="button" class="order-proof-link proof-btn" data-proof-url="${esc(order.proof_url)}" data-proof-code="${esc(order.code)}"><i class="fa-solid fa-receipt" aria-hidden="true"></i> Lihat bukti pembayaran</button>`
+                ? `<button type="button" class="order-proof-link proof-btn" data-proof-order="${order.id}"><i class="fa-solid fa-receipt" aria-hidden="true"></i> Lihat bukti pembayaran</button>`
                 : (isPending ? '<span class="order-proof-link" style="color:var(--danger)">Belum ada bukti</span>' : '');
 
             const badge = isPending
@@ -541,8 +672,8 @@
         grid.querySelectorAll('[data-cancel]').forEach((button) => {
             button.addEventListener('click', () => orderAction(button.dataset.cancel, 'cancel', true));
         });
-        grid.querySelectorAll('[data-proof-url]').forEach((button) => {
-            button.addEventListener('click', () => openProofModal(button.dataset.proofUrl, button.dataset.proofCode || ''));
+        grid.querySelectorAll('[data-proof-order]').forEach((button) => {
+            button.addEventListener('click', () => openProofModal(button.dataset.proofOrder));
         });
     }
 
