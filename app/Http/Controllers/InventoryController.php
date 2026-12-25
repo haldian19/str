@@ -7,6 +7,7 @@ use App\Http\Requests\SaveIngredientRequest;
 use App\Http\Requests\SaveRecipeRequest;
 use App\Models\Ingredient;
 use App\Models\Recipe;
+use App\Services\AuditService;
 use App\Services\InventoryService;
 
 class InventoryController extends Controller
@@ -40,9 +41,11 @@ class InventoryController extends Controller
         ]);
     }
 
-    public function adjustStock(AdjustStockRequest $request, Ingredient $ingredient, InventoryService $inventory)
+    public function adjustStock(AdjustStockRequest $request, Ingredient $ingredient, InventoryService $inventory, AuditService $audit)
     {
-        $updated = $inventory->adjustStock($ingredient, (float) $request->validated()['qty']);
+        $qty = (float) $request->validated()['qty'];
+        $updated = $inventory->adjustStock($ingredient, $qty);
+        $audit->record('ingredient.stock_adjusted', ['name' => $updated->name, 'qty' => $qty], null, 'ingredient', $ingredient->id, 'notice');
 
         return response()->json([
             'message' => "Stok {$updated->name} berhasil ditambahkan.",

@@ -22,7 +22,7 @@ class SaveMenuRequest extends FormRequest
             'stock' => ['required', 'integer', 'min:0', 'max:100000'],
             'min_stock' => ['required', 'integer', 'min:0', 'max:100000'],
             'station' => ['required', 'in:Bar,Kitchen'],
-            'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:min_width=60,min_height=60,max_width=6000,max_height=6000'],
             'remove_image' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
         ];

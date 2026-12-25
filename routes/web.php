@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BootstrapController;
 use App\Http\Controllers\CashEntryController;
@@ -48,7 +49,7 @@ Route::get('/ajax/visitor/orders/status', [OrderController::class, 'visitorStatu
 | Staf (Owner & Kasir)
 |--------------------------------------------------------------------------
 */
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'throttle:120,1'])->group(function () {
     Route::get('/app', [PageController::class, 'staff'])->name('staff');
     Route::post('/ajax/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/ajax/bootstrap', [BootstrapController::class, 'staff'])->name('bootstrap');
@@ -95,5 +96,12 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/ajax/settings', [SettingController::class, 'index'])->name('settings.index');
         Route::put('/ajax/settings', [SettingController::class, 'update'])->name('settings.update');
+
+        Route::get('/ajax/audit-logs', [AuditLogController::class, 'index'])
+            ->middleware('throttle:30,1')
+            ->name('audit.index');
+        Route::post('/ajax/privacy/purge', [AuditLogController::class, 'purge'])
+            ->middleware('throttle:5,1')
+            ->name('privacy.purge');
     });
 });

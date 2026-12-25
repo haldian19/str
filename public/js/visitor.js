@@ -15,6 +15,7 @@
         orders: [],
         lastOrder: null,
         statusTimer: null,
+        coords: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -62,17 +63,23 @@
 
     const LAST_ORDER_KEY = 'starbas_visitor_last_order';
 
+    function normalizeLastOrder(order) {
+        if (!order || !order.code) return null;
+        const phone = order.customer_phone || order.phone || '';
+        if (!phone) return null;
+        return { ...order, customer_phone: phone, phone };
+    }
     function saveLastOrder(order) {
-        if (!order || !order.code || !order.customer_phone) return;
-        try { localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order)); } catch (_) {}
+        const normalized = normalizeLastOrder(order);
+        if (!normalized) return;
+        try { localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(normalized)); } catch (_) {}
     }
     function loadLastOrder() {
         try {
             const raw = localStorage.getItem(LAST_ORDER_KEY);
             if (!raw) return null;
             const parsed = JSON.parse(raw);
-            if (!parsed || !parsed.code || !parsed.customer_phone) return null;
-            return parsed;
+            return normalizeLastOrder(parsed);
         } catch (_) { return null; }
     }
     function clearLastOrder() {
@@ -125,7 +132,10 @@
         };
 
         Object.entries(sections).forEach(([key, id]) => {
-            $(id).style.display = Number(key) === step ? '' : 'none';
+            const el = $(id);
+            const show = Number(key) === step;
+            el.style.display = show ? '' : 'none';
+            el.classList.toggle('st-6b99de8b', !show);
         });
 
         document.querySelectorAll('[data-step-label]').forEach((label) => {
@@ -159,6 +169,39 @@
             : 'Pilih menu favorit Anda terlebih dahulu.';
     }
 
+    function storeCoordsConfigured() {
+        return state.settings && state.settings.store_lat != null && state.settings.store_lng != null
+            && state.settings.store_lat !== '' && state.settings.store_lng !== '';
+    }
+
+    async function getVisitorCoords() {
+        if (!storeCoordsConfigured()) return null;
+        if (state.coords && typeof state.coords.lat === 'number' && typeof state.coords.lng === 'number') return state.coords;
+        if (!navigator.geolocation) {
+            throw new Error('Perangkat Anda tidak mendukung lokasi. Aktifkan lokasi untuk melanjutkan pemesanan.');
+        }
+        const getPos = (opts) => new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, opts);
+        });
+        let position;
+        try {
+            position = await getPos({ enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+        } catch (firstErr) {
+            try {
+                position = await getPos({ enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+            } catch (err) {
+                const msg = err && err.code === 1
+                    ? 'Izin lokasi ditolak. Aktifkan izin lokasi browser untuk melanjutkan pemesanan.'
+                    : (err && err.code === 2
+                        ? 'Lokasi tidak tersedia. Pastikan GPS/lokasi perangkat aktif.'
+                        : 'Gagal mendapatkan lokasi. Pastikan GPS/lokasi aktif lalu coba lagi.');
+                throw new Error(msg);
+            }
+        }
+        state.coords = { lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy || null };
+        return state.coords;
+    }
+
     $('visitor-to-payment').addEventListener('click', () => {
         if (!state.cart.size) {
             toast('Pilih minimal satu menu.', 'error');
@@ -178,7 +221,7 @@
         setStep(1);
     });
 
-    $('visitor-to-payment-confirm').addEventListener('click', () => {
+    $('visitor-to-payment-confirm').addEventListener('click', async () => {
         if (!state.cart.size) {
             toast('Pilih minimal satu menu.', 'error');
             setStep(1);
@@ -198,8 +241,17 @@
             return;
         }
 
-        renderPayment();
-        setStep(3);
+        const btn = $('visitor-to-payment-confirm');
+        const original = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Memeriksa lokasi...';
+        try {
+            const ok = await renderPayment();
+            if (ok) setStep(3);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = original;
+        }
     });
 
     // ---------- Menu ----------
@@ -230,7 +282,7 @@
         });
 
         if (!items.length) {
-            grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1">Belum ada menu pada kategori ini.</div>';
+            grid.innerHTML = '<div class="empty-state st-068a8ddc">Belum ada menu pada kategori ini.</div>';
             return;
         }
 
@@ -238,8 +290,8 @@
             const stock = num(menu.stock);
             const disabled = stock <= 0;
             const image = menu.image_url
-                ? `<img src="${esc(menu.image_url)}" alt="${esc(menu.name)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'product-icon',innerHTML:'<i class=\'fa-solid fa-mug-hot\'></i>',style:'font-size:34px;padding:18px 0;text-align:center;color:var(--brand)'}))">`
-                : '<div class="product-icon" style="font-size:34px;padding:18px 0;text-align:center;color:var(--brand)"><i class="fa-solid fa-mug-hot"></i></div>';
+                ? `<img src="${esc(menu.image_url)}" alt="${esc(menu.name)}" loading="lazy" data-visitor-menu-image>`
+                : '<div class="product-icon st-9f870e1c"><i class="fa-solid fa-mug-hot"></i></div>';
 
             return `
                 <div class="visitor-product ${disabled ? 'out' : ''}">
@@ -259,6 +311,14 @@
 
         grid.querySelectorAll('[data-add]').forEach((button) => {
             button.addEventListener('click', () => addToCart(Number(button.dataset.add)));
+        });
+        grid.querySelectorAll('img[data-visitor-menu-image]').forEach((img) => {
+            img.addEventListener('error', () => {
+                const fallback = document.createElement('div');
+                fallback.className = 'product-icon st-9f870e1c';
+                fallback.innerHTML = '<i class="fa-solid fa-mug-hot"></i>';
+                img.replaceWith(fallback);
+            });
         });
     }
 
@@ -351,12 +411,18 @@
     }
 
     // ---------- Payment ----------
-    function renderPayment() {
+    async function renderPayment() {
         const value = identity();
         if (!identityValid()) {
             toast('Lengkapi nama dan nomor HP terlebih dahulu.', 'error');
             setStep(2);
-            return;
+            return false;
+        }
+        try {
+            await getVisitorCoords();
+        } catch (error) {
+            toast(error.message || 'Lokasi diperlukan untuk memesan.', 'error');
+            return false;
         }
 
         const summary = totals();
@@ -374,7 +440,8 @@
         });
         $('payment-items').innerHTML = rows.join('');
 
-        const qrData = `STARBAS-COFFEE|QRIS|${value.name}|${value.phone}|${summary.total}`;
+        // Jangan kirim PII (nama/HP) ke layanan QR pihak ketiga.
+        const qrData = `STARBAS-COFFEE|QRIS|TOTAL=${summary.total}`;
         const qrImg = $('qris-image');
         const qrFallback = $('qris-fallback');
         const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=10&data=' + encodeURIComponent(qrData);
@@ -382,6 +449,7 @@
         if (qrFallback) qrFallback.style.display = 'none';
         if (qrImg) {
             qrImg.style.display = 'block';
+            qrImg.referrerPolicy = 'no-referrer';
             qrImg.onerror = () => {
                 if (qrImg.dataset.fallbackTried === '1') {
                     qrImg.style.display = 'none';
@@ -399,6 +467,7 @@
         }
 
         renderCart();
+        return true;
     }
 
     $('visitor-back-data').addEventListener('click', () => setStep(2));
@@ -481,9 +550,11 @@
         if (!order) return;
         $('success-code').textContent = order.code || '-';
         const info = statusInfo(order.status);
-        $('success-message').textContent = message || info.label;
+        const statusEl = $('success-message');
+        statusEl.textContent = message || info.label;
+        statusEl.style.color = order.status === 'cancelled' ? '#dc2626' : (order.status === 'completed' ? '#15803d' : (order.status === 'processing' ? '#b45309' : '#6b7280'));
         $('status-name').textContent = order.customer_name || state.lastOrder?.name || '-';
-        $('status-phone').textContent = order.customer_phone || state.lastOrder?.phone || '-';
+        $('status-phone').textContent = order.customer_phone || order.phone || state.lastOrder?.customer_phone || state.lastOrder?.phone || '-';
         $('status-method').textContent = order.payment_method || 'QRIS';
         $('status-total').textContent = money(order.total || 0);
 
@@ -499,9 +570,11 @@
         const noteWrap = $('status-note-wrap');
         if (order.note) {
             noteWrap.style.display = '';
+            noteWrap.classList.remove('st-6b99de8b');
             $('status-note').textContent = order.note;
         } else {
             noteWrap.style.display = 'none';
+            noteWrap.classList.add('st-6b99de8b');
             $('status-note').textContent = '';
         }
 
@@ -522,15 +595,16 @@
 
     async function fetchOrderStatus() {
         if (!state.lastOrder || !window.STARBAS_VISITOR.statusUrl) return;
+        const phone = state.lastOrder.customer_phone || state.lastOrder.phone || '';
+        if (!state.lastOrder.code || !phone) return;
         try {
             const url = window.STARBAS_VISITOR.statusUrl
                 + '?code=' + encodeURIComponent(state.lastOrder.code)
-                + '&phone=' + encodeURIComponent(state.lastOrder.phone);
+                + '&phone=' + encodeURIComponent(phone);
             const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
             const data = await response.json().catch(() => ({}));
             if (response.status === 404) {
-                stopStatusPolling();
-                $('success-message').textContent = 'Pesanan tidak ditemukan. Pastikan kode pesanan dan nomor HP benar.';
+                // Jangan menimpa status yang sudah tampil; bisa karena data lokal lama/tidak cocok.
                 return;
             }
             if (!response.ok) return;
@@ -540,6 +614,7 @@
                     ...data.order,
                     code: data.order.code || state.lastOrder?.code,
                     customer_phone: data.order.customer_phone || state.lastOrder?.customer_phone || state.lastOrder?.phone,
+                    phone: data.order.customer_phone || state.lastOrder?.customer_phone || state.lastOrder?.phone,
                     customer_name: data.order.customer_name || state.lastOrder?.customer_name || state.lastOrder?.name,
                 };
                 saveLastOrder(state.lastOrder);
@@ -578,11 +653,26 @@
         }
 
         const value = identity();
+        let coords = null;
+        try {
+            coords = await getVisitorCoords();
+        } catch (error) {
+            toast(error.message || 'Lokasi diperlukan untuk memesan.', 'error');
+            button.disabled = false;
+            button.textContent = 'Kirim Pesanan & Bukti';
+            return;
+        }
+
         const form = new FormData();
         form.append('customer_name', value.name);
         form.append('customer_phone', value.phone);
         form.append('note', $('payment-note').value.trim());
         form.append('proof', state.proofFile);
+        if (coords) {
+            form.append('lat', coords.lat);
+            form.append('lng', coords.lng);
+            if (coords.accuracy != null) form.append('accuracy', coords.accuracy);
+        }
 
         let index = 0;
         state.cart.forEach((qty, menuId) => {
@@ -631,6 +721,7 @@
             state.proofFile = null;
             proofInput.value = '';
             preview.style.display = 'none';
+            preview.classList.add('st-6b99de8b');
             preview.removeAttribute('src');
             hint.innerHTML = 'Klik atau seret foto/screenshot bukti QRIS ke sini.<br><span class="muted">JPG, PNG, atau WEBP. Maksimal 2 MB.</span>';
             $('payment-note').value = '';
@@ -659,13 +750,20 @@
     const toggleLookupBtn = $('toggle-lookup-btn');
     const lookupFormWrap = $('lookup-form-wrap');
     if (toggleLookupBtn && lookupFormWrap) {
-        toggleLookupBtn.addEventListener('click', () => {
-            const show = lookupFormWrap.style.display === 'none';
-            lookupFormWrap.style.display = show ? '' : 'none';
-            toggleLookupBtn.innerHTML = show
+        const setLookupOpen = (open) => {
+            lookupFormWrap.style.display = open ? '' : 'none';
+            lookupFormWrap.classList.toggle('st-6b99de8b', !open);
+            lookupFormWrap.classList.toggle('st-d6d9100d', !open);
+            lookupFormWrap.style.marginBottom = open ? '16px' : '';
+            toggleLookupBtn.innerHTML = open
                 ? '<i class="fa-solid fa-xmark"></i> Tutup'
                 : '<i class="fa-solid fa-magnifying-glass"></i> Cek Status Pesanan';
-            if (show) $('lookup-code')?.focus();
+        };
+        setLookupOpen(false);
+        toggleLookupBtn.addEventListener('click', () => {
+            const isOpen = lookupFormWrap.style.display !== 'none' && !lookupFormWrap.classList.contains('st-6b99de8b') && !lookupFormWrap.classList.contains('st-d6d9100d');
+            setLookupOpen(!isOpen);
+            if (!isOpen) $('lookup-code')?.focus();
         });
     }
 
@@ -696,10 +794,11 @@
                         ...data.order,
                         code: data.order.code || codeOrName,
                         customer_phone: data.order.customer_phone || phone,
+                        phone: data.order.customer_phone || phone,
                         customer_name: data.order.customer_name || codeOrName,
                     };
                     saveLastOrder(state.lastOrder);
-                    renderOrderStatus(state.lastOrder, 'Status pesanan ditemukan.');
+                    renderOrderStatus(state.lastOrder); // gunakan status sebenarnya dari admin/server
                     setStep(4);
                     startStatusPolling();
                 }

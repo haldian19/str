@@ -5,15 +5,21 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreStaffOrderRequest;
 use App\Http\Requests\StoreVisitorOrderRequest;
 use App\Models\Order;
+use App\Services\AuditService;
 use App\Services\OrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class OrderController extends Controller
 {
-    public function staffStore(StoreStaffOrderRequest $request, OrderService $orders)
+    public function staffStore(StoreStaffOrderRequest $request, OrderService $orders, AuditService $audit)
     {
         $order = $orders->createStaff($request->validated(), $request->user());
+        $audit->record('order.staff_created', [
+            'code' => $order->code,
+            'total' => $order->total,
+            'payment_method' => $order->payment_method,
+        ], $request->user(), 'order', $order->id);
 
         return response()->json([
             'message' => 'Transaksi berhasil disimpan.',
@@ -21,7 +27,7 @@ class OrderController extends Controller
         ], 201);
     }
 
-    public function visitorStore(StoreVisitorOrderRequest $request, OrderService $orders)
+    public function visitorStore(StoreVisitorOrderRequest $request, OrderService $orders, AuditService $audit)
     {
         $validated = $request->validated();
 
@@ -29,8 +35,15 @@ class OrderController extends Controller
             $validated,
             $request->file('proof'),
             isset($validated['lat']) ? (float) $validated['lat'] : null,
-            isset($validated['lng']) ? (float) $validated['lng'] : null
+            isset($validated['lng']) ? (float) $validated['lng'] : null,
+            isset($validated['accuracy']) ? (float) $validated['accuracy'] : null
         );
+
+        $audit->record('order.visitor_created', [
+            'code' => $order->code,
+            'total' => $order->total,
+            'status' => $order->status,
+        ], null, 'order', $order->id);
 
         return response()->json([
             'message' => 'Pesanan berhasil dikirim. Menunggu verifikasi pembayaran oleh kasir/admin.',
@@ -57,7 +70,7 @@ class OrderController extends Controller
         ]);
     }
 
-    public function visitorStatus(Request $request, OrderService $orders)
+    public function visitorStatus(Request $request, OrderService $orders, AuditService $audit)
     {
         $validated = $request->validate([
             'code' => ['nullable', 'string', 'max:40', 'required_without:name'],
@@ -68,6 +81,11 @@ class OrderController extends Controller
         $order = $orders->visitorStatus($validated['code'] ?? null, $validated['phone'], $validated['name'] ?? null);
 
         if (! $order) {
+            $audit->record('visitor.status_lookup_failed', [
+                'has_code' => ! empty($validated['code']),
+                'has_name' => ! empty($validated['name']),
+            ], null, null, null, 'notice');
+
             return response()->json(['message' => 'Pesanan tidak ditemukan. Coba gunakan kode pesanan atau nama dengan nomor HP yang sama.'], 404);
         }
 
@@ -93,9 +111,10 @@ class OrderController extends Controller
         ]);
     }
 
-    public function verify(Order $order, OrderService $orders, Request $request)
+    public function verify(Order $order, OrderService $orders, Request $request, AuditService $audit)
     {
         $updated = $orders->verify($order, $request->user());
+        $audit->record('order.verified', ['code' => $order->code, 'status' => $updated->status], $request->user(), 'order', $order->id, 'notice');
 
         return response()->json([
             'message' => 'Pembayaran diverifikasi. Pesanan siap diproses.',
@@ -103,9 +122,10 @@ class OrderController extends Controller
         ]);
     }
 
-    public function complete(Order $order, OrderService $orders)
+    public function complete(Order $order, OrderService $orders, AuditService $audit)
     {
         $updated = $orders->complete($order);
+        $audit->record('order.completed', ['code' => $order->code, 'status' => $updated->status], null, 'order', $order->id);
 
         return response()->json([
             'message' => 'Pesanan ditandai selesai.',
@@ -113,9 +133,10 @@ class OrderController extends Controller
         ]);
     }
 
-    public function cancel(Order $order, OrderService $orders)
+    public function cancel(Order $order, OrderService $orders, AuditService $audit)
     {
         $updated = $orders->cancel($order);
+        $audit->record('order.cancelled', ['code' => $order->code, 'status' => $updated->status], null, 'order', $order->id, 'warning');
 
         return response()->json([
             'message' => 'Pesanan dibatalkan dan stok dikembalikan.',
@@ -123,11 +144,13 @@ class OrderController extends Controller
         ]);
     }
 
-    public function proof(Order $order)
+    public function proof(Order $order, AuditService $audit)
     {
         $path = $order->payment_proof_path;
 
         abort_if(! $path || ! Storage::disk('local')->exists($path), 404, 'Bukti pembayaran tidak ditemukan.');
+
+        $audit->record('order.proof_viewed', ['code' => $order->code], null, 'order', $order->id, 'notice');
 
         return Storage::disk('local')->response($path);
     }

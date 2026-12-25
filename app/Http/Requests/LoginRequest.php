@@ -15,7 +15,7 @@ class LoginRequest extends FormRequest
     {
         return [
             'role' => ['required', 'in:owner,kasir'],
-            'pin' => ['required', 'string', 'digits_between:4,6'],
+            'pin' => ['required', 'string', 'digits:6'],
         ];
     }
 
@@ -25,7 +25,7 @@ class LoginRequest extends FormRequest
             'role.required' => 'Pilih peran masuk terlebih dahulu.',
             'role.in' => 'Peran harus Owner atau Kasir.',
             'pin.required' => 'PIN wajib diisi.',
-            'pin.digits_between' => 'PIN harus berupa 4 sampai 6 digit angka.',
+            'pin.digits' => 'PIN harus 6 digit angka.',
         ];
     }
 }

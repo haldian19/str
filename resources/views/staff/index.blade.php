@@ -3,14 +3,15 @@
 @section('title', 'Starbas Coffee - Staff')
 
 @section('content')
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
       (function () {
         function closeNav() {
           var sidebar = document.getElementById('app-sidebar');
           var bd = document.getElementById('sidebar-backdrop');
           var toggles = [document.getElementById('mobile-nav-toggle'), document.getElementById('mobile-nav-toggle-inline')].filter(Boolean);
-          if (sidebar) sidebar.classList.remove('open');
+          if (sidebar) { sidebar.classList.remove('open'); sidebar.setAttribute('aria-hidden', 'false'); }
           if (bd) bd.classList.remove('show');
+          document.body.classList.remove('nav-open');
           toggles.forEach(function (btn) { btn.setAttribute('aria-expanded', 'false'); });
         }
         function openNav() {
@@ -19,40 +20,42 @@
           var toggles = [document.getElementById('mobile-nav-toggle'), document.getElementById('mobile-nav-toggle-inline')].filter(Boolean);
           if (sidebar) sidebar.classList.add('open');
           if (bd) bd.classList.add('show');
+          document.body.classList.add('nav-open');
           toggles.forEach(function (btn) { btn.setAttribute('aria-expanded', 'true'); });
         }
         window.__toggleStaffNav = function (event) {
-          if (event && event.__starbasNavHandled) return false;
           if (event) {
-            event.__starbasNavHandled = true;
             if (event.preventDefault) event.preventDefault();
             if (event.stopPropagation) event.stopPropagation();
           }
-          var now = Date.now();
-          if (window.__starbasNavLastToggle && (now - window.__starbasNavLastToggle) < 350) return false;
-          window.__starbasNavLastToggle = now;
           var sidebar = document.getElementById('app-sidebar');
           if (!sidebar) return false;
           if (sidebar.classList.contains('open')) closeNav(); else openNav();
           return false;
         };
         window.__closeStaffNav = closeNav;
-        function handle(event) {
+        document.addEventListener('click', function (event) {
           var t = event.target;
           if (!t || !t.closest) return;
-          var toggle = t.closest('#mobile-nav-toggle, #mobile-nav-toggle-inline');
-          var closeBtn = t.closest('#sidebar-close');
-          var backdrop = t.closest('#sidebar-backdrop');
+          if (t.closest('#mobile-nav-toggle, #mobile-nav-toggle-inline')) {
+            window.__toggleStaffNav(event);
+            return;
+          }
+          if (t.closest('#sidebar-close') || t.closest('#sidebar-backdrop')) {
+            closeNav();
+            return;
+          }
           var navItem = t.closest('#main-nav .nav-item');
-          if (toggle) return window.__toggleStaffNav(event);
-          if (closeBtn || backdrop) { if (event.__starbasNavHandled) return; event.__starbasNavHandled = true; closeNav(); return; }
-          if (navItem && window.innerWidth <= 860) { closeNav(); }
-        }
-        document.addEventListener('click', handle, true);
-        document.addEventListener('touchend', function(e){ var t=e.target; if(t && t.closest && t.closest('#mobile-nav-toggle, #mobile-nav-toggle-inline')) handle(e); }, {capture:true, passive:false});
+          if (navItem) {
+            if (typeof window.__setStaffView === 'function' && navItem.dataset.view) {
+              window.__setStaffView(navItem.dataset.view);
+            }
+            if (window.innerWidth <= 860) closeNav();
+          }
+        }, false);
       })();
     </script>
-    <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="Buka menu" aria-expanded="false" aria-controls="main-nav" onclick="return window.__toggleStaffNav ? window.__toggleStaffNav(event) : false" style="z-index:9999;pointer-events:auto;">
+    <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="Buka menu" aria-expanded="false" aria-controls="main-nav">
         <i class="fa-solid fa-bars" aria-hidden="true"></i>
     </button>
     <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
@@ -80,6 +83,7 @@
             <button class="nav-item" data-view="history" data-owner="1"><span class="nav-icon"><i class="fa-solid fa-receipt"></i></span><span>History Pesanan</span></button>
             <button class="nav-item" data-view="keuangan" data-owner="1"><span class="nav-icon"><i class="fa-solid fa-wallet"></i></span><span>Keuangan</span></button>
             <button class="nav-item" data-view="pengaturan" data-owner="1"><span class="nav-icon"><i class="fa-solid fa-gear"></i></span><span>Pengaturan</span></button>
+            <button class="nav-item" data-view="keamanan" data-owner="1"><span class="nav-icon"><i class="fa-solid fa-shield-halved"></i></span><span>Logs Keamanan</span></button>
         </nav>
 
         <div class="sidebar-foot">
@@ -118,7 +122,7 @@
                         <button class="btn btn-ghost btn-sm" id="clear-cart">Kosongkan</button>
                     </div>
 
-                    <div class="identity-grid" style="grid-template-columns:1fr 1fr;gap:8px">
+                    <div class="identity-grid st-cf29108b">
                         <input class="input" id="staff-customer-name" maxlength="40" placeholder="Nama pelanggan (opsional)">
                         <input class="input" id="staff-customer-phone" maxlength="20" inputmode="tel" placeholder="Nomor HP (opsional)">
                     </div>
@@ -130,7 +134,7 @@
                         <div class="summary-row"><span>PPN <span id="cart-tax-rate">0%</span></span><span id="cart-tax">Rp 0</span></div>
                         <div class="summary-row total-row"><span>Total</span><span id="cart-total">Rp 0</span></div>
 
-                        <div class="payment-methods" style="grid-template-columns:1fr 1fr">
+                        <div class="payment-methods st-33e95ec3">
                             <button type="button" class="pay-btn active" data-method="Tunai">Tunai</button>
                             <button type="button" class="pay-btn" data-method="QRIS">QRIS</button>
                         </div>
@@ -138,14 +142,14 @@
                         <div id="cash-row">
                             <label class="muted" for="staff-cash">Uang diterima</label>
                             <input class="input" id="staff-cash" type="number" min="0" step="500" placeholder="0">
-                            <div class="summary-row" style="margin-top:8px"><span>Kembalian</span><span id="cart-change">Rp 0</span></div>
+                            <div class="summary-row st-8a77e5a3"><span>Kembalian</span><span id="cart-change">Rp 0</span></div>
                         </div>
 
-                        <div id="staff-qris-row" class="qris-box" style="display:none;margin-top:10px;padding:14px">
-                            <div style="font-weight:700;margin-bottom:4px">Scan QRIS</div>
+                        <div id="staff-qris-row" class="qris-box st-113c89b1">
+                            <div class="st-a848666e">Scan QRIS</div>
                             <img id="staff-qris-image" class="qris-image" src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=STARBAS-COFFEE-QRIS&margin=10" alt="QRIS Starbas Coffee" loading="eager" decoding="async">
                             <div id="staff-qris-fallback" class="qris-fallback">QR tidak bisa dimuat. Coba refresh halaman.</div>
-                            <p class="muted" style="margin:10px 0 0">Total bayar: <strong id="staff-qris-total">Rp 0</strong></p>
+                            <p class="muted st-82460327">Total bayar: <strong id="staff-qris-total">Rp 0</strong></p>
                         </div>
 
                         <input class="input" id="staff-note" maxlength="200" placeholder="Catatan pesanan (opsional)">
@@ -208,7 +212,7 @@
                         </div>
                     </div>
                     <div class="summary-strip" id="stock-summary"></div>
-                    <p class="pill-note" style="margin:12px 20px 0">HPP menu yang sudah punya resep dihitung otomatis dari takaran bahan. HPP manual dipakai jika menu belum punya resep.</p>
+                    <p class="pill-note st-e5a397fa">HPP menu yang sudah punya resep dihitung otomatis dari takaran bahan. HPP manual dipakai jika menu belum punya resep.</p>
                     <div class="table-wrap">
                         <table class="table">
                             <thead>
@@ -220,7 +224,7 @@
                 </div>
             </div>
 
-            <div class="inv-panel" data-inv-panel="ingredient" style="display:none">
+            <div class="inv-panel st-6b99de8b" data-inv-panel="ingredient">
                 <div class="panel">
                     <div class="toolbar">
                         <h3>Bahan Baku</h3>
@@ -237,7 +241,7 @@
                 </div>
             </div>
 
-            <div class="inv-panel" data-inv-panel="recipe" style="display:none">
+            <div class="inv-panel st-6b99de8b" data-inv-panel="recipe">
                 <div class="panel">
                     <div class="toolbar">
                         <h3>Resep &amp; Takaran</h3>
@@ -257,10 +261,10 @@
 
         <!-- SHIFT -->
         <section class="view" id="view-shift">
-            <div style="display:grid;gap:20px;grid-template-columns:minmax(0,1fr)">
+            <div class="st-2b4ce432">
                 <div class="panel">
                     <div class="toolbar"><h3>Catat Jam Masuk</h3></div>
-                    <form id="shift-form" style="padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end">
+                    <form id="shift-form" class="st-0b9dcdb0">
                         <div class="field"><label for="shift-employee">Nama Karyawan</label><input class="input" id="shift-employee" maxlength="80" required></div>
                         <div class="field"><label for="shift-role">Posisi</label>
                             <select class="input" id="shift-role">
@@ -306,7 +310,7 @@
                     </div>
                 </div>
                 <div class="stats-grid" id="report-stats"></div>
-                <div class="report-grid" style="padding-bottom:20px">
+                <div class="report-grid st-c6394404">
                     <div class="report-card">
                         <h3>Tren 7 Hari</h3>
                         <div class="daily-chart" id="report-trend"></div>
@@ -349,14 +353,14 @@
 
         <!-- KEUANGAN -->
         <section class="view" id="view-keuangan">
-            <div style="display:grid;gap:20px;grid-template-columns:minmax(0,1fr)">
+            <div class="st-2b4ce432">
                 <div class="panel">
                     <div class="toolbar"><h3>Ringkasan Keuangan</h3></div>
                     <div class="stats-grid" id="finance-stats"></div>
                 </div>
                 <div class="panel">
                     <div class="toolbar"><h3>Catat Modal / Pengeluaran</h3></div>
-                    <form id="cash-form" style="padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end">
+                    <form id="cash-form" class="st-4500351f">
                         <div class="field"><label for="cash-type">Jenis</label>
                             <select class="input" id="cash-type">
                                 <option value="capital">Modal Awal</option>
@@ -395,8 +399,8 @@
                         <div class="field"><label for="set-lat">Latitude Toko</label><input class="input" id="set-lat" type="number" step="any" min="-90" max="90" placeholder="-6.2088"></div>
                         <div class="field"><label for="set-lng">Longitude Toko</label><input class="input" id="set-lng" type="number" step="any" min="-180" max="180" placeholder="106.8456"></div>
                     </div>
-                    <div class="location-card" style="margin-top:14px">
-                        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                    <div class="location-card st-d6f2af6e">
+                        <div class="st-00d4b9da">
                             <button type="button" class="btn btn-secondary btn-sm" id="detect-location">Ambil Lokasi GPS</button>
                             <span class="pill-note">Lokasi toko diatur khusus admin/owner. Pengunjung tidak perlu mengisi koordinat.</span>
                         </div>
@@ -404,6 +408,59 @@
                     </div>
                     <div class="form-actions"><button class="btn btn-primary" type="submit">Simpan Pengaturan</button></div>
                 </form>
+            </div>
+
+        </section>
+
+        <!-- LOGS KEAMANAN -->
+        <section id="view-keamanan" class="view">
+            <div class="view-header st-88fe1e67">
+                <div>
+                    <h2>Logs Keamanan</h2>
+                    <p class="sub">Audit aktivitas penting, jejak login/order/perubahan data, dan kontrol retensi privasi.</p>
+                </div>
+                <span class="badge-pill owner">OWNER ONLY</span>
+            </div>
+
+            <div class="audit-hero panel">
+                <div class="audit-hero-main">
+                    <div class="audit-hero-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                    <div>
+                        <div class="audit-hero-title">Pusat Audit & Privasi</div>
+                        <div class="audit-hero-sub">Memantau login, order, perubahan data, dan pembersihan data sensitif. PIN/token/bukti pembayaran tidak disimpan di log.</div>
+                    </div>
+                </div>
+                <div class="audit-hero-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" id="refresh-audit-btn"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Muat Log</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="purge-data-btn"><i class="fa-solid fa-broom" aria-hidden="true"></i> Bersihkan Data Lama</button>
+                </div>
+            </div>
+
+            <div class="audit-stats" id="audit-summary">
+                <div class="audit-stat"><span class="audit-stat-label">Total log</span><strong class="audit-stat-value">-</strong></div>
+                <div class="audit-stat"><span class="audit-stat-label">Peringatan/Kritis</span><strong class="audit-stat-value">-</strong></div>
+                <div class="audit-stat"><span class="audit-stat-label">Login gagal/dibatasi</span><strong class="audit-stat-value">-</strong></div>
+            </div>
+
+            <div class="panel audit-panel">
+                <div class="panel-head audit-panel-head">
+                    <div>
+                        <h3><i class="fa-solid fa-clock-rotate-left st-4b743e9e" aria-hidden="true"></i>Riwayat Aktivitas</h3>
+                        <p class="muted" id="audit-retention-note">Pesanan 90 hari · Log audit 180 hari. Pembersihan bisa manual atau otomatis (scheduler mingguan).</p>
+                    </div>
+                    <div class="audit-legend">
+                        <span class="sev-pill sev-info">Info</span>
+                        <span class="sev-pill sev-notice">Notice</span>
+                        <span class="sev-pill sev-warn">Warning</span>
+                        <span class="sev-pill sev-danger">Kritis</span>
+                    </div>
+                </div>
+                <div class="table-wrap audit-table-wrap">
+                    <table class="data-table audit-table">
+                        <thead><tr><th>Waktu</th><th>Event</th><th>Aktor</th><th>Target</th><th>IP</th><th>Detail</th></tr></thead>
+                        <tbody id="audit-log-body"><tr><td colspan="6" class="table-empty">Klik "Muat Log" untuk melihat audit.</td></tr></tbody>
+                    </table>
+                </div>
             </div>
         </section>
     </main>
@@ -423,12 +480,12 @@
                 <div class="field"><label for="menu-cost">HPP (Rp)</label><input class="input" id="menu-cost" type="number" min="0" step="1" value="0"></div>
                 <div class="field"><label for="menu-stock">Stok Porsi</label><input class="input" id="menu-stock" type="number" min="0" required></div>
                 <div class="field"><label for="menu-min">Stok Minimum</label><input class="input" id="menu-min" type="number" min="0" required></div>
-                <div class="field field-wide"><label for="menu-image">Gambar Menu</label><input class="input" id="menu-image" type="file" accept="image/jpeg,image/png,image/webp"><p class="pill-note" style="margin-top:6px">JPG, PNG, atau WEBP. Maks. 2 MB. Kosongkan jika tidak ingin mengubah gambar.</p></div>
-                <div class="field field-wide" id="menu-image-current-wrap" style="display:none">
+                <div class="field field-wide"><label for="menu-image">Gambar Menu</label><input class="input" id="menu-image" type="file" accept="image/jpeg,image/png,image/webp"><p class="pill-note st-fe7b4979">JPG, PNG, atau WEBP. Maks. 2 MB. Kosongkan jika tidak ingin mengubah gambar.</p></div>
+                <div class="field field-wide st-6b99de8b" id="menu-image-current-wrap">
                     <label>Gambar Saat Ini</label>
-                    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-                        <img id="menu-image-preview" alt="Pratinjau gambar menu" style="width:84px;height:84px;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:#f7f2ea">
-                        <label class="check-field" style="padding-top:0"><input type="checkbox" id="menu-image-clear">Hapus gambar</label>
+                    <div class="st-be9931bf">
+                        <img id="menu-image-preview" alt="Pratinjau gambar menu" class="st-aaa62a8a">
+                        <label class="check-field st-4260ebea"><input type="checkbox" id="menu-image-clear">Hapus gambar</label>
                     </div>
                 </div>
                 <div class="field field-wide"><label for="menu-description">Deskripsi</label><input class="input" id="menu-description" maxlength="500"></div>
@@ -498,16 +555,16 @@
                         <div class="proof-meta-row"><span class="muted">Status</span><strong id="proof-order-status">-</strong></div>
                     </div>
                     <div class="proof-items-block">
-                        <div class="muted" style="margin-bottom:8px;font-weight:600">Pesanan</div>
+                        <div class="muted st-3d2a6da0">Pesanan</div>
                         <div id="proof-order-items" class="proof-items"></div>
                     </div>
-                    <div id="proof-order-note-wrap" class="proof-note" style="display:none">
-                        <div class="muted" style="margin-bottom:4px;font-weight:600">Catatan</div>
+                    <div id="proof-order-note-wrap" class="proof-note st-6b99de8b">
+                        <div class="muted st-dac38362">Catatan</div>
                         <div id="proof-order-note"></div>
                     </div>
                 </div>
                 <div class="proof-image-wrap">
-                    <div class="muted" style="margin-bottom:8px;font-weight:600">Bukti Pembayaran</div>
+                    <div class="muted st-3d2a6da0">Bukti Pembayaran</div>
                     <img id="proof-modal-image" class="proof-image" alt="Bukti pembayaran" src="">
                 </div>
             </div>
@@ -541,7 +598,7 @@
         <div class="modal-head"><h3>Struk Transaksi</h3><button class="icon-btn" data-close="receipt-modal"><i class="fa-solid fa-xmark"></i></button></div>
         <div class="modal-body">
             <div class="receipt" id="receipt-content"></div>
-            <div class="modal-actions" style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px">
+            <div class="modal-actions st-f1eb02d2">
                 <button type="button" class="btn btn-secondary" data-close="receipt-modal">Tutup</button>
                 <button type="button" class="btn btn-primary" id="print-receipt">Cetak Struk</button>
             </div>
@@ -551,7 +608,7 @@
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
 window.STARBAS = {
     bootstrapUrl: @json(route('bootstrap')),
     logoutUrl: @json(route('logout')),
@@ -568,6 +625,8 @@ window.STARBAS = {
     historyUrl: @json(route('reports.history')),
     cashUrl: @json(route('cash.store')),
     settingsUrl: @json(route('settings.index')),
+    auditUrl: @json(route('audit.index')),
+    purgeUrl: @json(route('privacy.purge')),
 };
 </script>
 <script src="{{ asset('js/staff.js') }}?v={{ filemtime(public_path('js/staff.js')) }}"></script>

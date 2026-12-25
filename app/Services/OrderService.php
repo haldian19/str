@@ -19,9 +19,9 @@ class OrderService
         private readonly GeoService $geo,
     ) {}
 
-    public function createVisitor(array $data, UploadedFile $proof, ?float $lat, ?float $lng): Order
+    public function createVisitor(array $data, UploadedFile $proof, ?float $lat, ?float $lng, ?float $accuracy = null): Order
     {
-        $this->assertWithinDistance($lat, $lng);
+        $this->assertWithinDistance($lat, $lng, $accuracy);
 
         $path = $proof->store('proofs', 'local');
         if (! $path) {
@@ -221,7 +221,7 @@ class OrderService
 
     public function visitorStatus(?string $code, string $phone, ?string $name = null): ?Order
     {
-        $digits = preg_replace('/D+/', '', $phone) ?? '';
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
         $code = trim((string) $code);
         $name = trim((string) $name);
 
@@ -406,25 +406,133 @@ class OrderService
         }
     }
 
-    private function assertWithinDistance(?float $lat, ?float $lng): void
+    private function assertWithinDistance(?float $lat, ?float $lng, ?float $accuracy = null): void
     {
         $store = $this->settings->storeCoordinates();
-        $distance = $this->geo->distanceMeters($lat, $lng, $store['lat'], $store['lng']);
-
-        if ($distance === null) {
+        $hasStoreCoords = $store['lat'] !== null && $store['lng'] !== null;
+        if (! $hasStoreCoords) {
+            // Kontrol jarak nonaktif sampai owner mengatur koordinat toko.
             return;
         }
 
+        if ($lat === null || $lng === null) {
+            throw ValidationException::withMessages([
+                'distance' => 'Lokasi Anda diperlukan untuk memesan. Aktifkan izin lokasi browser, lalu coba lagi.',
+            ]);
+        }
+
+        $distance = $this->geo->distanceMeters($lat, $lng, $store['lat'], $store['lng']);
+        if ($distance === null) {
+            throw ValidationException::withMessages([
+                'distance' => 'Lokasi tidak valid. Aktifkan izin lokasi dan coba lagi.',
+            ]);
+        }
+
         $max = $this->settings->maxDistance();
-        if ($distance > $max) {
+        // Toleransi akurasi GPS browser (indoor/HP bisa meleset). Gunakan accuracy aktual bila tersedia.
+        $accuracyBuffer = 75.0;
+        if ($accuracy !== null && $accuracy > 0) {
+            $accuracyBuffer = max($accuracyBuffer, min((float) $accuracy, 250.0));
+        }
+        $allowed = $max + $accuracyBuffer;
+        if ($distance > $allowed) {
             throw ValidationException::withMessages([
                 'distance' => sprintf(
-                    'Jarak Anda sekitar %d meter dari toko. Maksimal pemesanan adalah %d meter.',
-                    round($distance),
-                    $max
+                    'Jarak Anda sekitar %d m dari titik toko (batas %d m + toleransi GPS %d m). Pastikan Anda benar-benar berada di lokasi toko dan GPS akurat. Jika koordinat toko kurang tepat, minta Owner memperbarui titik lokasi di menu Pengaturan lalu Simpan.',
+                    (int) round($distance),
+                    $max,
+                    (int) round($accuracyBuffer)
                 ),
             ]);
         }
+    }
+
+    /**
+     * Simpan bukti pembayaran sebagai gambar yang di-re-encode (menghapus metadata/EXIF) ke disk privat.
+     */
+    private function storeProofImage(UploadedFile $proof): string
+    {
+        $raw = @file_get_contents($proof->getRealPath());
+        if ($raw === false || $raw === '') {
+            throw ValidationException::withMessages(['proof' => 'Bukti pembayaran tidak dapat dibaca.']);
+        }
+
+        // Batasi ukuran payload mentah juga (defense-in-depth).
+        if (strlen($raw) > 2 * 1024 * 1024) {
+            throw ValidationException::withMessages(['proof' => 'Ukuran bukti pembayaran maksimal 2 MB.']);
+        }
+
+        $info = @getimagesizefromstring($raw);
+        $mime = strtolower((string) ($info['mime'] ?? ''));
+        $allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        if (! $info || ! in_array($mime, $allowed, true)) {
+            throw ValidationException::withMessages(['proof' => 'Bukti pembayaran harus berupa gambar JPG, PNG, atau WEBP yang valid.']);
+        }
+
+        if (! function_exists('imagecreatefromstring')) {
+            $ext = match ($mime) { 'image/png' => 'png', 'image/webp' => 'webp', default => 'jpg' };
+            $name = 'proofs/'.now()->format('Ymd').'/'.\Illuminate\Support\Str::uuid()->toString().'.'.$ext;
+            Storage::disk('local')->put($name, $raw);
+            return $name;
+        }
+
+        $src = @imagecreatefromstring($raw);
+        if (! $src) {
+            throw ValidationException::withMessages(['proof' => 'File bukti pembayaran bukan gambar yang valid.']);
+        }
+
+        $width = imagesx($src);
+        $height = imagesy($src);
+        if ($width < 60 || $height < 60 || $width > 6000 || $height > 6000) {
+            imagedestroy($src);
+            throw ValidationException::withMessages(['proof' => 'Dimensi gambar bukti pembayaran tidak valid.']);
+        }
+
+        $ext = match ($mime) { 'image/png' => 'png', 'image/webp' => 'webp', default => 'jpg' };
+        $name = 'proofs/'.now()->format('Ymd').'/'.\Illuminate\Support\Str::uuid()->toString().'.'.$ext;
+        $tmp = tempnam(sys_get_temp_dir(), 'sbproof_');
+        if ($tmp === false) {
+            imagedestroy($src);
+            throw ValidationException::withMessages(['proof' => 'Gagal memproses bukti pembayaran.']);
+        }
+
+        $ok = false;
+        if ($ext === 'png') {
+            $dst = imagecreatetruecolor($width, $height);
+            imagealphablending($dst, false);
+            imagesavealpha($dst, true);
+            $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+            imagefilledrectangle($dst, 0, 0, $width, $height, $transparent);
+            imagecopy($dst, $src, 0, 0, 0, 0, $width, $height);
+            $ok = imagepng($dst, $tmp, 6);
+            imagedestroy($dst);
+        } elseif ($ext === 'webp' && function_exists('imagewebp')) {
+            $ok = imagewebp($src, $tmp, 85);
+        } else {
+            // JPEG: normalisasi & buang metadata/EXIF.
+            $dst = imagecreatetruecolor($width, $height);
+            $white = imagecolorallocate($dst, 255, 255, 255);
+            imagefilledrectangle($dst, 0, 0, $width, $height, $white);
+            imagecopy($dst, $src, 0, 0, 0, 0, $width, $height);
+            $ok = imagejpeg($dst, $tmp, 85);
+            imagedestroy($dst);
+            $ext = 'jpg';
+            $name = preg_replace('/\.[^.]+$/', '.jpg', $name);
+        }
+        imagedestroy($src);
+
+        if (! $ok || ! is_file($tmp)) {
+            @unlink($tmp);
+            throw ValidationException::withMessages(['proof' => 'Gagal memproses bukti pembayaran.']);
+        }
+
+        $stored = Storage::disk('local')->put($name, file_get_contents($tmp));
+        @unlink($tmp);
+        if (! $stored) {
+            throw ValidationException::withMessages(['proof' => 'Bukti pembayaran gagal disimpan. Silakan coba lagi.']);
+        }
+
+        return $name;
     }
 
     private function generateCode(string $source): string

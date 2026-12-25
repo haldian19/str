@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ClockOutShiftRequest;
 use App\Http\Requests\StoreShiftRequest;
+use App\Services\AuditService;
 use App\Services\ShiftService;
 use Illuminate\Http\Request;
 
@@ -21,9 +22,10 @@ class ShiftController extends Controller
         ]);
     }
 
-    public function clockIn(StoreShiftRequest $request, ShiftService $shifts)
+    public function clockIn(StoreShiftRequest $request, ShiftService $shifts, AuditService $audit)
     {
         $shift = $shifts->clockIn($request->validated());
+        $audit->record('shift.clock_in', [], null, 'shift', $shift->id);
 
         return response()->json([
             'message' => 'Jam masuk berhasil dicatat.',
@@ -31,7 +33,7 @@ class ShiftController extends Controller
         ], 201);
     }
 
-    public function clockOut(ClockOutShiftRequest $request, ShiftService $shifts)
+    public function clockOut(ClockOutShiftRequest $request, ShiftService $shifts, AuditService $audit)
     {
         $validated = $request->validated();
         $shift = $shifts->clockOut(
@@ -39,6 +41,7 @@ class ShiftController extends Controller
             $validated['clock_out'] ?? null,
             $validated['note'] ?? null
         );
+        $audit->record('shift.clock_out', [], null, 'shift', $shift->id);
 
         return response()->json([
             'message' => 'Jam keluar berhasil dicatat.',

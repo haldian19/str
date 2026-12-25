@@ -21,9 +21,10 @@ class StoreVisitorOrderRequest extends FormRequest
             'items' => ['required', 'array', 'min:1', 'max:30'],
             'items.*.menu_id' => ['required', 'integer', 'exists:menus,id'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:50'],
-            'proof' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'proof' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:min_width=60,min_height=60,max_width=6000,max_height=6000'],
             'lat' => ['nullable', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0', 'max:5000'],
             'note' => ['nullable', 'string', 'max:200'],
         ];
     }
@@ -48,8 +49,11 @@ class StoreVisitorOrderRequest extends FormRequest
             'proof.image' => 'Bukti pembayaran harus berupa gambar.',
             'proof.mimes' => 'Bukti pembayaran harus berformat JPG, PNG, atau WEBP.',
             'proof.max' => 'Ukuran bukti pembayaran maksimal 2 MB.',
+            'proof.dimensions' => 'Ukuran gambar bukti pembayaran tidak valid.',
             'lat.between' => 'Latitude tidak valid.',
             'lng.between' => 'Longitude tidak valid.',
+            'accuracy.numeric' => 'Akurasi lokasi tidak valid.',
+            'accuracy.max' => 'Akurasi lokasi tidak valid.',
         ];
     }
 

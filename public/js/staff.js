@@ -30,6 +30,7 @@
         stok: ['Inventori', 'Stok & Resep'],
         shift: ['Operasional', 'Shift Harian'],
         laporan: ['Owner', 'Laporan'],
+        history: ['Owner', 'History Pesanan'],
         keuangan: ['Owner', 'Keuangan'],
         pengaturan: ['Owner', 'Pengaturan'],
     };
@@ -37,6 +38,12 @@
     // ---------- Helpers ----------
     const $ = (id) => document.getElementById(id);
     const money = (value) => 'Rp ' + Number(value || 0).toLocaleString('id-ID');
+    const compactMoney = (value) => {
+        const amount = Number(value || 0);
+        if (amount >= 1000000) return (amount / 1000000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + 'jt';
+        if (amount >= 1000) return (amount / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + 'rb';
+        return amount.toLocaleString('id-ID');
+    };
     const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     }[ch]));
@@ -133,63 +140,7 @@
         renderCashTable();
         fillSettingsForm();
         initInvTabs();
-    initMobileNav();
-    // Re-bind global toggle in case an earlier inline handler was overwritten by a different signature
-    // (the inline markup also guards this, but keep JS fallback consistent).
-    window.__toggleStaffNav = function (event) {
-        if (event) {
-            if (event.__starbasNavHandled) return false;
-            event.__starbasNavHandled = true;
-            if (event.preventDefault) event.preventDefault();
-            if (event.stopPropagation) event.stopPropagation();
-            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
-        }
-        const now = Date.now();
-        if (window.__starbasNavLastToggle && (now - window.__starbasNavLastToggle) < 350) return false;
-        window.__starbasNavLastToggle = now;
-        const sidebar = document.getElementById('app-sidebar');
-        const backdropEl = document.getElementById('sidebar-backdrop');
-        const toggles = [document.getElementById('mobile-nav-toggle'), document.getElementById('mobile-nav-toggle-inline')].filter(Boolean);
-        if (!sidebar) return false;
-        const isOpen = sidebar.classList.contains('open');
-        if (isOpen) {
-            sidebar.classList.remove('open');
-            if (backdropEl) backdropEl.classList.remove('show');
-            toggles.forEach((b) => b.setAttribute('aria-expanded', 'false'));
-        } else {
-            sidebar.classList.add('open');
-            if (backdropEl) backdropEl.classList.add('show');
-            toggles.forEach((b) => b.setAttribute('aria-expanded', 'true'));
-        }
-        return false;
-    };
-    // Fallback delegation (mobile/touch safety)
-    if (!window.__starbasNavDelegationBound) {
-        window.__starbasNavDelegationBound = true;
-        const handleNavTap = (event) => {
-            if (event.__starbasNavHandled) return;
-            const toggle = event.target.closest('#mobile-nav-toggle, #mobile-nav-toggle-inline');
-            const closeBtn = event.target.closest('#sidebar-close');
-            const backdrop = event.target.closest('#sidebar-backdrop');
-            const navItem = event.target.closest('#main-nav .nav-item');
-            if (!toggle && !closeBtn && !backdrop && !(navItem && window.innerWidth <= 860)) return;
-
-            const now = Date.now();
-            if (window.__starbasNavLastTouch && (now - window.__starbasNavLastTouch) < 450 && event.type === 'click') return;
-            if (event.type === 'touchend') window.__starbasNavLastTouch = now;
-
-            const sidebar = document.getElementById('app-sidebar');
-            const backdropEl = document.getElementById('sidebar-backdrop');
-            const toggles = [document.getElementById('mobile-nav-toggle'), document.getElementById('mobile-nav-toggle-inline')].filter(Boolean);
-            const open = () => { if (sidebar) sidebar.classList.add('open'); if (backdropEl) backdropEl.classList.add('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'true')); };
-            const close = () => { if (sidebar) sidebar.classList.remove('open'); if (backdropEl) backdropEl.classList.remove('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'false')); };
-            if (toggle) { event.__starbasNavHandled = true; event.preventDefault(); event.stopPropagation(); sidebar && sidebar.classList.contains('open') ? close() : open(); return; }
-            if (closeBtn || (backdrop && backdropEl && event.target === backdropEl)) { event.__starbasNavHandled = true; event.preventDefault(); close(); return; }
-            if (navItem && window.innerWidth <= 860) { close(); }
-        };
-        document.addEventListener('click', handleNavTap, true);
-        document.addEventListener('touchend', handleNavTap, { capture: true, passive: false });
-    }
+        initMobileNav();
     }
 
     function applyUser() {
@@ -212,29 +163,21 @@
         const sidebar = $('app-sidebar');
         const backdrop = $('sidebar-backdrop');
         const toggles = [$('mobile-nav-toggle'), $('mobile-nav-toggle-inline')].filter(Boolean);
-        const closeBtn = $('sidebar-close');
         if (!sidebar || toggles.length === 0) return;
-        const open = () => { sidebar.classList.add('open'); if (backdrop) backdrop.classList.add('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'true')); };
-        const close = () => { sidebar.classList.remove('open'); if (backdrop) backdrop.classList.remove('show'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'false')); };
-        toggles.forEach((btn) => {
-            if (btn.dataset.boundNav === '1') return;
-            btn.dataset.boundNav = '1';
-            btn.addEventListener('click', (event) => {
-                // Primary toggle is handled by inline onclick/global handler to avoid double-toggle.
-                if (window.__toggleStaffNav) return;
-                if (event.__starbasNavHandled) return;
-                event.__starbasNavHandled = true;
-                event.preventDefault();
+        const close = () => { if (typeof window.__closeStaffNav === 'function') return window.__closeStaffNav(); sidebar.classList.remove('open'); if (backdrop) backdrop.classList.remove('show'); document.body.classList.remove('nav-open'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'false')); };
+        if (!window.__toggleStaffNav) {
+            const open = () => { sidebar.classList.add('open'); if (backdrop) backdrop.classList.add('show'); document.body.classList.add('nav-open'); toggles.forEach((b) => b.setAttribute('aria-expanded', 'true')); };
+            window.__toggleStaffNav = (event) => {
+                if (event) { event.preventDefault(); event.stopPropagation(); }
                 sidebar.classList.contains('open') ? close() : open();
-            });
-        });
-        if (closeBtn && closeBtn.dataset.boundNav !== '1') { closeBtn.dataset.boundNav = '1'; closeBtn.addEventListener('click', close); }
-        if (backdrop && backdrop.dataset.boundNav !== '1') { backdrop.dataset.boundNav = '1'; backdrop.addEventListener('click', close); }
-        document.querySelectorAll('#main-nav .nav-item').forEach((item) => {
-            if (item.dataset.boundNavClose === '1') return;
-            item.dataset.boundNavClose = '1';
-            item.addEventListener('click', () => { if (window.innerWidth <= 860) close(); });
-        });
+                return false;
+            };
+            window.__closeStaffNav = close;
+            toggles.forEach((btn) => { if (btn.dataset.boundNav !== '1') { btn.dataset.boundNav = '1'; btn.addEventListener('click', window.__toggleStaffNav); } });
+            const closeBtn = $('sidebar-close');
+            if (closeBtn && closeBtn.dataset.boundNav !== '1') { closeBtn.dataset.boundNav = '1'; closeBtn.addEventListener('click', close); }
+            if (backdrop && backdrop.dataset.boundNav !== '1') { backdrop.dataset.boundNav = '1'; backdrop.addEventListener('click', close); }
+        }
         if (!window.__starbasNavResizeBound) {
             window.__starbasNavResizeBound = true;
             window.addEventListener('resize', () => { if (window.innerWidth > 860) close(); });
@@ -244,7 +187,7 @@
     function openProofModal(orderId) {
         const order = state.incoming.find((item) => Number(item.id) === Number(orderId));
         if (!order) return;
-        $('proof-modal-title').textContent = 'Detail Pesanan · ' + (order.code || '-');
+        $('proof-modal-title').textContent = 'Detail Pesanan ' + (order.code || '-');
         $('proof-order-code').textContent = order.code || '-';
         $('proof-order-name').textContent = order.customer_name || '-';
         $('proof-order-phone').textContent = order.customer_phone || '-';
@@ -287,16 +230,27 @@
         $('page-eyebrow').textContent = meta[0];
         $('page-title').textContent = meta[1];
 
+        if (window.innerWidth <= 860 && typeof window.__closeStaffNav === 'function') window.__closeStaffNav();
+
         if (view === 'pesanan') refreshIncoming();
         if (view === 'laporan') loadReport();
         if (view === 'history') loadHistory();
         if (view === 'keuangan') loadFinance();
         if (view === 'stok') { renderMenuStockTable(); renderIngredients(); renderRecipes(); initInvTabs(); }
-        if (view === 'pengaturan') fillSettingsForm();
+        if (view === 'pengaturan') { fillSettingsForm(); }
+        if (view === 'keamanan') { loadAuditLogs(); }
     }
 
+    let userSelectedView = false;
+    window.__setStaffView = (view) => { userSelectedView = true; setView(view); };
     document.querySelectorAll('.nav-item').forEach((item) => {
-        item.addEventListener('click', () => setView(item.dataset.view));
+        if (item.dataset.boundView === '1') return;
+        item.dataset.boundView = '1';
+        item.addEventListener('click', (event) => {
+            event.preventDefault();
+            const view = item.dataset.view;
+            if (view) window.__setStaffView(view);
+        });
     });
 
     $('logout-btn').addEventListener('click', async () => {
@@ -336,7 +290,7 @@
         });
 
         if (!items.length) {
-            grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1">Belum ada menu pada kategori ini.</div>';
+            grid.innerHTML = '<div class="empty-state st-068a8ddc">Belum ada menu pada kategori ini.</div>';
             return;
         }
 
@@ -345,7 +299,7 @@
             const badgeClass = stock <= 0 ? 'out' : (stock <= num(menu.min_stock) ? 'low' : '');
             const badgeText = stock <= 0 ? 'Habis' : `${stock} porsi`;
             const image = menu.image_url
-                ? `<img src="${esc(menu.image_url)}" alt="${esc(menu.name)}" style="width:100%;height:96px;object-fit:cover;border-radius:12px;margin-bottom:4px" loading="lazy" onerror="this.style.display='none'">`
+                ? `<img src="${esc(menu.image_url)}" alt="${esc(menu.name)}" loading="lazy" data-menu-image class="st-04bf3611">`
                 : '<div class="product-icon"><i class="fa-solid fa-mug-hot"></i></div>';
 
             return `
@@ -360,6 +314,9 @@
 
         grid.querySelectorAll('[data-menu]').forEach((card) => {
             card.addEventListener('click', () => addToCart(Number(card.dataset.menu)));
+        });
+        grid.querySelectorAll('img[data-menu-image]').forEach((img) => {
+            img.addEventListener('error', () => { img.style.display = 'none'; });
         });
     }
 
@@ -457,7 +414,8 @@
         const cashRow = $('cash-row');
         if (cashRow) cashRow.style.display = isQris ? 'none' : '';
         if (!isQris || !img) return;
-        const data = 'STARBAS-COFFEE|QRIS|KASIR|' + totals.total;
+        // Jangan kirim PII ke layanan QR pihak ketiga.
+        const data = 'STARBAS-COFFEE|QRIS|TOTAL=' + totals.total;
         const url = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=' + encodeURIComponent(data);
         const alt = 'https://quickchart.io/qr?size=240&margin=1&text=' + encodeURIComponent(data);
         if (fallback) fallback.style.display = 'none';
@@ -473,6 +431,7 @@
         };
         img.onload = () => { img.style.display = 'block'; if (fallback) fallback.style.display = 'none'; };
         img.dataset.fallbackTried = '';
+        img.referrerPolicy = 'no-referrer';
         img.src = url;
         if (img.complete && img.naturalWidth > 0) { img.style.display = 'block'; if (fallback) fallback.style.display = 'none'; }
     }
@@ -613,7 +572,7 @@
         $('incoming-updated').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
         if (!state.incoming.length) {
-            grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1">Belum ada pesanan masuk. Pesanan pengunjung akan tampil otomatis di sini.</div>';
+            grid.innerHTML = '<div class="empty-state st-068a8ddc">Belum ada pesanan masuk. Pesanan pengunjung akan tampil otomatis di sini.</div>';
             return;
         }
 
@@ -626,7 +585,7 @@
 
             const proof = order.proof_url
                 ? `<button type="button" class="order-proof-link proof-btn" data-proof-order="${order.id}"><i class="fa-solid fa-receipt" aria-hidden="true"></i> Lihat bukti pembayaran</button>`
-                : (isPending ? '<span class="order-proof-link" style="color:var(--danger)">Belum ada bukti</span>' : '');
+                : (isPending ? '<span class="order-proof-link st-497726e8">Belum ada bukti</span>' : '');
 
             const badge = isPending
                 ? '<span class="badge badge-low">Menunggu Verifikasi</span>'
@@ -645,7 +604,7 @@
                 <div class="order-card">
                     <div class="order-card-head">
                         <div>
-                            <div style="font-weight:700">${esc(order.code)}</div>
+                            <div class="st-e3ec02ac">${esc(order.code)}</div>
                             <div class="muted">${esc(order.customer_name || 'Pelanggan')}${order.customer_phone ? ' &middot; ' + esc(order.customer_phone) : ''}</div>
                             ${order.customer_address ? `<div class="muted">Alamat: ${esc(order.customer_address)}</div>` : ''}
                             <div class="muted">${formatTime(order.created_at)}</div>
@@ -657,7 +616,7 @@
                     <div class="muted">Metode: <strong>${esc(order.payment_method)}</strong>${order.source === 'visitor' ? ' &middot; Pesanan QR Pengunjung' : ''}</div>
                     ${proof}
                     <div class="order-foot">
-                        <div style="font-weight:700;font-size:16px">${money(order.total)}</div>
+                        <div class="st-08bdae6f">${money(order.total)}</div>
                         <div class="actions">${actions.join('')}</div>
                     </div>
                 </div>`;
@@ -677,14 +636,48 @@
         });
     }
 
+
+    async function confirmDialog({ title, text, confirmText = 'Ya', cancelText = 'Batal', icon = 'warning', confirmColor = '#dc2626' }) {
+        if (window.Swal && typeof window.Swal.fire === 'function') {
+            const result = await window.Swal.fire({
+                title,
+                text,
+                icon,
+                showCancelButton: true,
+                confirmButtonText: confirmText,
+                cancelButtonText: cancelText,
+                reverseButtons: true,
+                focusCancel: true,
+                confirmButtonColor: confirmColor,
+                cancelButtonColor: '#64748b',
+                background: '#fffaf6',
+                color: '#2b211d',
+            });
+            return !!result.isConfirmed;
+        }
+        return window.confirm(text || title || 'Lanjutkan?');
+    }
     async function orderAction(orderId, action, confirmFirst = false) {
-        if (confirmFirst && !window.confirm('Batalkan pesanan ini? Stok akan dikembalikan.')) return;
+        if (confirmFirst) {
+            const ok = await confirmDialog({
+                title: 'Batalkan pesanan?',
+                text: 'Pesanan ini akan dibatalkan dan stok akan dikembalikan.',
+                confirmText: 'Ya, batalkan',
+                cancelText: 'Tidak',
+                icon: 'warning',
+                confirmColor: '#dc2626',
+            });
+            if (!ok) return;
+        }
 
         const labels = {
-            verify: 'Verifikasi pembayaran ini dan mulai proses pesanan?',
-            complete: 'Tandai pesanan ini selesai?',
+            verify: { title: 'Verifikasi pembayaran?', text: 'Pembayaran akan diverifikasi dan pesanan diproses.', confirmText: 'Ya, verifikasi', confirmColor: '#16a34a', icon: 'question' },
+            complete: { title: 'Selesaikan pesanan?', text: 'Pesanan akan ditandai selesai.', confirmText: 'Ya, selesaikan', confirmColor: '#0f766e', icon: 'question' },
         };
-        if (labels[action] && !window.confirm(labels[action])) return;
+        if (labels[action]) {
+            const ok = await confirmDialog(labels[action]);
+            if (!ok) return;
+        }
 
         try {
             const data = await api(`${window.STARBAS.ordersUrl}/${orderId}/${action}`, { method: 'POST' });
@@ -705,7 +698,9 @@
             button.classList.toggle('active', button.dataset.invTab === tab);
         });
         document.querySelectorAll('[data-inv-panel]').forEach((panel) => {
-            panel.style.display = panel.dataset.invPanel === tab ? '' : 'none';
+            const show = panel.dataset.invPanel === tab;
+            panel.style.display = show ? '' : 'none';
+            panel.classList.toggle('st-6b99de8b', !show);
         });
     }
 
@@ -775,13 +770,13 @@
                     <td><strong>${esc(menu.name)}</strong><div class="muted">${esc(menu.code)}</div></td>
                     <td>${esc(menu.category)}</td>
                     <td class="num">${money(menu.price)}</td>
-                    <td class="num"><input class="input input-sm" type="number" min="0" value="${num(menu.cost)}" data-cost="${menu.id}" ${menu.has_recipe ? 'readonly title="HPP dihitung dari resep" style="background:#f4efe6;color:var(--muted);cursor:not-allowed"' : ''}></td>
+                    <td class="num"><input class="input input-sm st-50a66781" type="number" min="0" value="${num(menu.cost)}" data-cost="${menu.id}" ${menu.has_recipe ? 'readonly title="HPP dihitung dari resep"' : ''}></td>
                     <td class="num"><input class="input input-sm" type="number" min="0" value="${num(menu.stock)}" data-stock="${menu.id}"></td>
                     <td class="num"><input class="input input-sm" type="number" min="0" value="${num(menu.min_stock)}" data-min="${menu.id}"></td>
                     <td>${esc(menu.station)}</td>
                     <td class="actions">
                         <button class="icon-btn" title="Ubah menu" data-edit-menu="${menu.id}"><i class="fa-solid fa-pen"></i></button>
-                        <button class="icon-btn" title="Hapus menu" style="color:var(--danger)" data-delete-menu="${menu.id}"><i class="fa-solid fa-trash"></i></button>
+                        <button class="icon-btn st-497726e8" title="Hapus menu" data-delete-menu="${menu.id}"><i class="fa-solid fa-trash"></i></button>
                     </td>
                 </tr>`).join('');
 
@@ -839,10 +834,12 @@
         if (menu && menu.image_url) {
             preview.src = menu.image_url;
             currentWrap.style.display = '';
+            currentWrap.classList.remove('st-6b99de8b');
             clear.checked = false;
         } else {
             preview.removeAttribute('src');
             currentWrap.style.display = 'none';
+            currentWrap.classList.add('st-6b99de8b');
             clear.checked = false;
         }
 
@@ -894,7 +891,13 @@
     });
 
     async function deleteMenu(id) {
-        if (!window.confirm('Hapus menu ini? Riwayat transaksi tetap tersimpan.')) return;
+        const ok = await confirmDialog({
+            title: 'Hapus menu?',
+            text: 'Menu ini akan dihapus. Riwayat transaksi tetap tersimpan.',
+            confirmText: 'Ya, hapus',
+            icon: 'warning',
+        });
+        if (!ok) return;
         try {
             const data = await api(`${window.STARBAS.menusUrl}/${id}`, { method: 'DELETE' });
             toast(data.message || 'Menu dihapus.');
@@ -1051,7 +1054,7 @@
                 <td class="num">${money(recipe.line_cost)}</td>
                 <td class="actions">
                     <button class="icon-btn" title="Ubah takaran" data-edit-recipe="${recipe.id}"><i class="fa-solid fa-pen"></i></button>
-                    <button class="icon-btn" title="Hapus takaran" style="color:var(--danger)" data-delete-recipe="${recipe.id}"><i class="fa-solid fa-trash"></i></button>
+                    <button class="icon-btn st-497726e8" title="Hapus takaran" data-delete-recipe="${recipe.id}"><i class="fa-solid fa-trash"></i></button>
                 </td>
             </tr>`).join('');
 
@@ -1101,7 +1104,13 @@
     });
 
     async function deleteRecipe(id) {
-        if (!window.confirm('Hapus takaran resep ini?')) return;
+        const ok = await confirmDialog({
+            title: 'Hapus resep?',
+            text: 'Takaran resep ini akan dihapus dari menu.',
+            confirmText: 'Ya, hapus',
+            icon: 'warning',
+        });
+        if (!ok) return;
         try {
             const data = await api(`${window.STARBAS.recipesUrl}/${id}`, { method: 'DELETE' });
             toast(data.message || 'Takaran resep dihapus.');
@@ -1160,7 +1169,15 @@
     }
 
     async function clockOut(id) {
-        if (!window.confirm('Catat jam keluar untuk shift ini sekarang?')) return;
+        const ok = await confirmDialog({
+            title: 'Catat jam keluar?',
+            text: 'Jam keluar shift akan dicatat sekarang.',
+            confirmText: 'Ya, catat',
+            cancelText: 'Batal',
+            icon: 'question',
+            confirmColor: '#0f766e',
+        });
+        if (!ok) return;
         try {
             const data = await api(window.STARBAS.shiftsUrl + '/clock-out', {
                 method: 'POST',
@@ -1222,11 +1239,13 @@
         $('report-trend').innerHTML = trend.map((point) => {
             const height = Math.max(2, Math.round(num(point.total) / max * 100));
             return `<div class="chart-col">
-                <div class="chart-val">${num(point.total) ? money(point.total) : ''}</div>
-                <div class="chart-bar-wrap"><div class="chart-bar" style="height:${height}%"></div></div>
+                <div class="chart-val">${num(point.total) ? compactMoney(point.total) : ''}</div>
+                <div class="chart-bar-wrap"><div class="chart-bar" data-height="${height}"></div></div>
                 <div class="chart-label">${esc(point.label)}</div>
             </div>`;
         }).join('');
+
+        $('report-trend').querySelectorAll('.chart-bar[data-height]').forEach((bar) => { bar.style.height = bar.dataset.height + '%'; });
 
         renderBreakdown($('report-payments'), (data.payments || []).map((row) => ({
             name: row.method, value: row.total, label: row.count + 'x',
@@ -1251,9 +1270,10 @@
         element.innerHTML = rows.map((row) => `
             <div class="breakdown-row">
                 <span>${esc(row.name)}</span>
-                <div class="breakdown-bar"><div class="breakdown-fill" style="width:${Math.round(num(row.value) / max * 100)}%"></div></div>
+                <div class="breakdown-bar"><div class="breakdown-fill" data-width="${Math.round(num(row.value) / max * 100)}"></div></div>
                 <span class="breakdown-val">${money(row.value)} <span class="muted">${esc(row.label || '')}</span></span>
             </div>`).join('');
+        element.querySelectorAll('.breakdown-fill[data-width]').forEach((bar) => { bar.style.width = bar.dataset.width + '%'; });
     }
 
     document.querySelectorAll('[data-period]').forEach((button) => {
@@ -1374,6 +1394,159 @@
         $('set-footer').value = state.settings.receipt_footer || '';
         $('set-lat').value = state.settings.store_lat ?? '';
         $('set-lng').value = state.settings.store_lng ?? '';
+        if (state.settings.store_lat != null && state.settings.store_lng != null && String(state.settings.store_lat) !== '' && String(state.settings.store_lng) !== '') {
+            setLocationStatus('Koordinat tersimpan. Pembatasan jarak aktif.', 'ok');
+        } else {
+            setLocationStatus('Koordinat toko belum diisi. Isi manual lalu Simpan, atau gunakan tombol Ambil Lokasi GPS.');
+        }
+    }
+
+    function auditMetaText(meta) {
+        if (!meta || typeof meta !== 'object') return '-';
+        const entries = Object.entries(meta).filter(([, v]) => v !== null && v !== undefined && v !== '');
+        if (!entries.length) return '-';
+        return entries.map(([k, v]) => {
+            const val = typeof v === 'object' ? JSON.stringify(v) : String(v);
+            return k + ': ' + val;
+        }).join(' · ');
+    }
+
+    function auditEventLabel(event) {
+        const map = {
+            'auth.login.succeeded': 'Login berhasil',
+            'auth.login.failed': 'Login gagal',
+            'auth.login.throttled': 'Login dibatasi',
+            'auth.login.locked': 'Akun terkunci sementara',
+            'auth.logout': 'Logout',
+            'order.visitor_created': 'Order visitor dibuat',
+            'order.staff_created': 'Order kasir dibuat',
+            'order.verified': 'Pembayaran diverifikasi',
+            'order.completed': 'Order selesai',
+            'order.cancelled': 'Order dibatalkan',
+            'order.proof_viewed': 'Bukti bayar dilihat',
+            'visitor.status_lookup_failed': 'Cek status gagal',
+            'settings.updated': 'Pengaturan diubah',
+            'menu.created': 'Menu ditambah',
+            'menu.updated': 'Menu diubah',
+            'menu.stock_updated': 'Stok menu diubah',
+            'ingredient.created': 'Bahan ditambah',
+            'ingredient.updated': 'Bahan diubah',
+            'recipe.saved': 'Resep disimpan',
+            'cash_entry.created': 'Catatan kas dibuat',
+            'shift.clock_in': 'Clock in',
+            'shift.clock_out': 'Clock out',
+            'privacy.purged': 'Pembersihan data',
+        };
+        return map[event] || event || '-';
+    }
+
+    function auditMatchesFilter(log, filter) {
+        const sev = String(log.severity || 'info').toLowerCase();
+        const event = String(log.event || '').toLowerCase();
+        if (filter === 'warning') return sev === 'warning' || sev === 'critical';
+        if (filter === 'failed') return event.startsWith('auth.login.') && (event.includes('failed') || event.includes('throttled') || event.includes('locked'));
+        return true;
+    }
+
+    function renderAuditLogs() {
+        const body = $('audit-log-body');
+        if (!body) return;
+        const logs = state.auditLogs || [];
+        const filter = state.auditFilter || 'all';
+        const filtered = logs.filter((log) => auditMatchesFilter(log, filter));
+
+        const summary = $('audit-summary');
+        if (summary) {
+            const warn = logs.filter((l) => ['warning', 'critical'].includes(String(l.severity || '').toLowerCase())).length;
+            const failed = logs.filter((l) => {
+                const e = String(l.event || '').toLowerCase();
+                return e.startsWith('auth.login.') && (e.includes('failed') || e.includes('throttled') || e.includes('locked'));
+            }).length;
+            const cards = [
+                { key: 'all', label: 'Total log', value: logs.length, tone: '' },
+                { key: 'warning', label: 'Peringatan/Kritis', value: warn, tone: warn ? 'is-warn' : '' },
+                { key: 'failed', label: 'Login gagal/dibatasi', value: failed, tone: failed ? 'is-danger' : '' },
+            ];
+            summary.innerHTML = cards.map((c) => {
+                const active = filter === c.key ? ' is-active' : '';
+                return '<button type="button" class="audit-stat audit-stat-btn' + active + '" data-audit-filter="' + esc(c.key) + '">' +
+                    '<span class="audit-stat-label">' + esc(c.label) + '</span>' +
+                    '<strong class="audit-stat-value ' + c.tone + '">' + c.value + '</strong>' +
+                    '<span class="audit-stat-hint">' + (active ? 'Sedang ditampilkan' : 'Klik untuk filter') + '</span>' +
+                '</button>';
+            }).join('');
+            summary.querySelectorAll('[data-audit-filter]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const next = btn.dataset.auditFilter || 'all';
+                    state.auditFilter = state.auditFilter === next && next !== 'all' ? 'all' : next;
+                    renderAuditLogs();
+                });
+            });
+        }
+
+        if (!filtered.length) {
+            const msg = logs.length ? 'Tidak ada log untuk filter ini.' : 'Belum ada audit log.';
+            body.innerHTML = '<tr><td colspan="6" class="table-empty">' + esc(msg) + '</td></tr>';
+            return;
+        }
+
+        body.innerHTML = filtered.map((log) => {
+            const when = log.created_at ? new Date(log.created_at).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '-';
+            const meta = auditMetaText(log.meta);
+            const detail = esc(meta.length > 160 ? meta.slice(0, 157) + '...' : meta);
+            const sev = String(log.severity || 'info').toLowerCase();
+            const sevClass = sev === 'critical' ? 'danger' : (sev === 'warning' ? 'warn' : (sev === 'notice' ? 'notice' : 'info'));
+            const sevLabel = sev === 'critical' ? 'Kritis' : (sev === 'warning' ? 'Warning' : (sev === 'notice' ? 'Notice' : 'Info'));
+            const event = String(log.event || '-');
+            const label = auditEventLabel(event);
+            const target = (log.target || '-') + (log.target_id ? ' #' + esc(String(log.target_id)) : '');
+            return '<tr>' +
+                '<td class="audit-time">' + esc(when) + '</td>' +
+                '<td><div class="audit-event"><span class="audit-event-name">' + esc(label) + '</span><code class="audit-event-code">' + esc(event) + '</code></div></td>' +
+                '<td>' + esc(log.actor || 'sistem/visitor') + '</td>' +
+                '<td>' + esc(target) + '</td>' +
+                '<td><span class="audit-ip">' + esc(log.ip || '-') + '</span></td>' +
+                '<td><div class="audit-detail-wrap"><span class="sev-pill sev-' + sevClass + '">' + esc(sevLabel) + '</span><span class="audit-detail">' + (detail || '-') + '</span></div></td>' +
+            '</tr>';
+        }).join('');
+    }
+
+    async function loadAuditLogs() {
+        if (!window.STARBAS.auditUrl) return;
+        const body = $('audit-log-body');
+        if (!body) return;
+        body.innerHTML = '<tr><td colspan="6" class="table-empty">Memuat log...</td></tr>';
+        try {
+            const data = await api(window.STARBAS.auditUrl);
+            state.auditLogs = data.logs || [];
+            const retention = data.retention_days || {};
+            const note = $('audit-retention-note');
+            if (note && retention.orders) note.textContent = 'Pesanan ' + retention.orders + ' hari · Log audit ' + retention.audit + ' hari. Pembersihan bisa manual atau otomatis (scheduler mingguan).';
+            renderAuditLogs();
+        } catch (exception) {
+            body.innerHTML = '<tr><td colspan="6" class="table-empty">Gagal memuat log.</td></tr>';
+            toast(exception.message, 'error');
+        }
+    }
+
+    async function purgeOldData() {
+        if (!window.STARBAS.purgeUrl) return;
+        const ok = await confirmDialog({
+            title: 'Bersihkan data lama?',
+            text: 'Pesanan selesai/batal lama beserta bukti bayar akan dihapus permanen sesuai kebijakan retensi.',
+            confirmText: 'Ya, bersihkan',
+            cancelText: 'Batal',
+            icon: 'warning',
+            confirmColor: '#dc2626',
+        });
+        if (!ok) return;
+        try {
+            const data = await api(window.STARBAS.purgeUrl, { method: 'POST', body: JSON.stringify({ confirm: true }) });
+            toast(data.message || 'Pembersihan selesai.');
+            await loadAuditLogs();
+        } catch (exception) {
+            toast(exception.message, 'error');
+        }
     }
 
     $('settings-form').addEventListener('submit', async (event) => {
@@ -1404,6 +1577,11 @@
         element.textContent = message;
         element.className = 'location-status ' + type;
     }
+
+    const refreshAuditBtn = $('refresh-audit-btn');
+    if (refreshAuditBtn) refreshAuditBtn.addEventListener('click', loadAuditLogs);
+    const purgeBtn = $('purge-data-btn');
+    if (purgeBtn) purgeBtn.addEventListener('click', purgeOldData);
 
     $('detect-location').addEventListener('click', async () => {
         if (!navigator.geolocation) {
@@ -1436,15 +1614,18 @@
         try {
             let position;
             try {
-                position = await getPosition({ enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+                position = await getPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
             } catch (firstError) {
                 position = await getPosition({ enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
             }
 
-            const { latitude, longitude } = position.coords;
-            $('set-lat').value = latitude.toFixed(6);
-            $('set-lng').value = longitude.toFixed(6);
-            setLocationStatus(`Lokasi terdeteksi: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}. Klik Simpan Pengaturan.`, 'ok');
+            const { latitude, longitude, accuracy } = position.coords;
+            $('set-lat').value = latitude.toFixed(7);
+            $('set-lng').value = longitude.toFixed(7);
+            const acc = accuracy ? Math.round(accuracy) : null;
+            const accText = acc ? ` (akurasi ±${acc} m)` : '';
+            const warn = acc && acc > 50 ? ' Akurasi GPS rendah; sebaiknya cek titik di peta/isi manual jika perlu.' : '';
+            setLocationStatus(`Lokasi terdeteksi: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}${accText}. Klik Simpan Pengaturan.${warn}`, acc && acc > 100 ? '' : 'ok');
         } catch (error) {
             let message = 'Gagal mengambil lokasi. Coba lagi atau isi latitude/longitude manual.';
             if (error && error.code === 1) {
@@ -1477,7 +1658,7 @@
     // ---------- Init ----------
     tickClock();
     loadBootstrap().then(() => {
-        setView('kasir');
+        if (!userSelectedView) setView('kasir');
         refreshIncoming();
     }).catch((exception) => {
         toast(exception.message || 'Gagal memuat data.', 'error');

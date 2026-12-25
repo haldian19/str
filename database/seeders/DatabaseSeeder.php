@@ -28,12 +28,12 @@ class DatabaseSeeder extends Seeder
     {
         User::query()->updateOrCreate(
             ['role' => 'owner'],
-            ['name' => 'Owner', 'pin' => '1234', 'is_active' => true]
+            ['name' => 'Owner', 'pin' => '123456', 'is_active' => true]
         );
 
         User::query()->updateOrCreate(
             ['role' => 'kasir'],
-            ['name' => 'Kasir', 'pin' => '0000', 'is_active' => true]
+            ['name' => 'Kasir', 'pin' => '000000', 'is_active' => true]
         );
     }
 
@@ -112,98 +112,98 @@ class DatabaseSeeder extends Seeder
                 'code' => 'MN-01', 'category' => 'Espresso Based', 'name' => 'Es Kopi Susu Starbas',
                 'price' => 28000, 'stock' => 80, 'min_stock' => 10, 'station' => 'Bar',
                 'description' => 'Double ristretto house blend, fresh milk, dan gula aren organik.',
-                'image_url' => 'https://images.unsplash.com/photo-1559496417-e7f25cb247f3?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/db2220f3a6925384.jpg',
                 'recipe' => ['Biji Kopi Arabica House Blend' => 18, 'Fresh Milk Pasteurized' => 130, 'Gula Aren Organik Cair' => 25, 'Es Batu Kristal' => 100, 'Cup 16oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-02', 'category' => 'Espresso Based', 'name' => 'Iced Caramel Macchiato',
                 'price' => 35000, 'stock' => 60, 'min_stock' => 10, 'station' => 'Bar',
                 'description' => 'Espresso di atas susu dingin dengan sirup caramel dan vanilla.',
-                'image_url' => 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/b3ced28bac462130.jpg',
                 'recipe' => ['Biji Kopi Arabica House Blend' => 18, 'Fresh Milk Pasteurized' => 150, 'Sirup Caramel' => 20, 'Es Batu Kristal' => 100, 'Cup 16oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-03', 'category' => 'Espresso Based', 'name' => 'Cappuccino Classic',
                 'price' => 30000, 'stock' => 60, 'min_stock' => 10, 'station' => 'Bar',
                 'description' => 'Espresso seimbang dengan microfoam susu yang lembut.',
-                'image_url' => 'https://images.unsplash.com/photo-1572442388796-11668fa68d28?auto=format&fit=crop&w=600&q=80',
+                'image_url' => null,
                 'recipe' => ['Biji Kopi Arabica House Blend' => 18, 'Fresh Milk Pasteurized' => 150, 'Cup 12oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-04', 'category' => 'Espresso Based', 'name' => 'Americano On The Rocks',
                 'price' => 24000, 'stock' => 70, 'min_stock' => 10, 'station' => 'Bar',
                 'description' => 'Double shot espresso arabica dengan air mineral dingin.',
-                'image_url' => 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/400405528d1fb212.jpg',
                 'recipe' => ['Biji Kopi Arabica House Blend' => 18, 'Es Batu Kristal' => 120, 'Cup 12oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-05', 'category' => 'Manual Brew', 'name' => 'V60 Manual Brew Gayo',
                 'price' => 32000, 'stock' => 40, 'min_stock' => 8, 'station' => 'Bar',
                 'description' => 'Single origin Aceh Gayo washed, notes floral dan citrus.',
-                'image_url' => 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/1887b349937d699c.jpg',
                 'recipe' => ['Biji Kopi Arabica House Blend' => 15, 'Cup 12oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-06', 'category' => 'Manual Brew', 'name' => 'Japanese Iced Coffee',
                 'price' => 30000, 'stock' => 40, 'min_stock' => 8, 'station' => 'Bar',
                 'description' => 'Seduhan kopi panas langsung di atas es untuk aroma yang segar.',
-                'image_url' => 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/3e7676a419e3096d.jpg',
                 'recipe' => ['Biji Kopi Arabica House Blend' => 18, 'Es Batu Kristal' => 120, 'Cup 12oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-07', 'category' => 'Non-Coffee', 'name' => 'Uji Matcha Oat Latte',
                 'price' => 38000, 'stock' => 50, 'min_stock' => 10, 'station' => 'Bar',
                 'description' => 'Pure ceremonial Uji matcha dikocok dengan oat milk creamy.',
-                'image_url' => 'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/1a23ef2492223cee.jpg',
                 'recipe' => ['Matcha Uji Powder Grade A' => 12, 'Oat Milk Barista Edition' => 160, 'Es Batu Kristal' => 100, 'Cup 16oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-08', 'category' => 'Non-Coffee', 'name' => 'Belgian Dark Chocolate',
                 'price' => 33000, 'stock' => 50, 'min_stock' => 10, 'station' => 'Bar',
                 'description' => 'Dark chocolate pekat dengan susu segar, hangat atau dingin.',
-                'image_url' => 'https://images.unsplash.com/photo-1542990253-0d0f5be5f0ed?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/4df3f70e1153c0b4.jpg',
                 'recipe' => ['Dark Chocolate Compound' => 25, 'Fresh Milk Pasteurized' => 180, 'Cup 16oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-09', 'category' => 'Non-Coffee', 'name' => 'Lychee Yakult Breeze',
                 'price' => 29000, 'stock' => 40, 'min_stock' => 8, 'station' => 'Bar',
                 'description' => 'Lychee segar berpadu yakult dan es, menyegarkan siang hari.',
-                'image_url' => 'https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/0c91f83b7ca748f9.jpg',
                 'recipe' => ['Lychee Syrup' => 25, 'Yakult Original' => 1, 'Es Batu Kristal' => 120, 'Cup 16oz + Lid' => 1],
             ],
             [
                 'code' => 'MN-10', 'category' => 'Pastry & Bakery', 'name' => 'French Butter Croissant',
                 'price' => 26000, 'stock' => 40, 'min_stock' => 8, 'station' => 'Kitchen',
                 'description' => 'Croissant renyah berlapis mentega Prancis, disajikan hangat.',
-                'image_url' => 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/ecba709750f0a735.jpg',
                 'recipe' => ['Butter Croissant Frozen Dough' => 1],
             ],
             [
                 'code' => 'MN-11', 'category' => 'Pastry & Bakery', 'name' => 'Almond Pain au Chocolat',
                 'price' => 30000, 'stock' => 35, 'min_stock' => 8, 'station' => 'Kitchen',
                 'description' => 'Pastry cokelat hitam dengan taburan kacang almond panggang.',
-                'image_url' => 'https://images.unsplash.com/photo-1530610476181-d83430b64dcd?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/b470d75cbf3be9e2.jpg',
                 'recipe' => ['Pain au Chocolat Frozen Dough' => 1, 'Almond Flakes' => 8],
             ],
             [
                 'code' => 'MN-12', 'category' => 'Pastry & Bakery', 'name' => 'Cinnamon Roll Glaze',
                 'price' => 27000, 'stock' => 30, 'min_stock' => 8, 'station' => 'Kitchen',
                 'description' => 'Cinnamon roll lembut dengan glaze manis dan aroma kayu manis.',
-                'image_url' => 'https://images.unsplash.com/photo-1509365465985-25d11c17e812?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/50db51b3789e6e42.jpg',
                 'recipe' => ['Cinnamon Roll Frozen Dough' => 1],
             ],
             [
                 'code' => 'MN-13', 'category' => 'Main Course', 'name' => 'Truffle Smoked Beef Aglio Olio',
                 'price' => 48000, 'stock' => 40, 'min_stock' => 8, 'station' => 'Kitchen',
                 'description' => 'Spaghetti aglio olio dengan smoked beef dan minyak truffle.',
-                'image_url' => 'https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/fd81021c7b3f57c5.jpg',
                 'recipe' => ['Spaghetti & Smoked Beef Pack' => 1, 'Truffle Oil' => 5],
             ],
             [
                 'code' => 'MN-14', 'category' => 'Main Course', 'name' => 'Truffle French Fries',
                 'price' => 28000, 'stock' => 50, 'min_stock' => 10, 'station' => 'Kitchen',
                 'description' => 'Kentang goreng renyah dengan saus truffle dan parmesan.',
-                'image_url' => 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=600&q=80',
+                'image_url' => 'menu-images/dbd4e65f6d2407fb.jpg',
                 'recipe' => ['French Fries Frozen' => 150, 'Truffle Oil' => 3],
             ],
         ];

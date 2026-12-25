@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveCashEntryRequest;
+use App\Services\AuditService;
 use App\Services\CashEntryService;
 use Illuminate\Http\Request;
 
@@ -15,7 +16,7 @@ class CashEntryController extends Controller
         ]);
     }
 
-    public function store(SaveCashEntryRequest $request, CashEntryService $cashEntries)
+    public function store(SaveCashEntryRequest $request, CashEntryService $cashEntries, AuditService $audit)
     {
         $validated = $request->validated();
         $entry = $cashEntries->add(
@@ -24,6 +25,7 @@ class CashEntryController extends Controller
             $validated['note'],
             $request->user()
         );
+        $audit->record('cash_entry.created', ['type' => $entry->type, 'amount' => $entry->amount], $request->user(), 'cash_entry', $entry->id, 'notice');
 
         return response()->json([
             'message' => $entry->type === 'capital'

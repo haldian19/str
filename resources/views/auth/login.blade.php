@@ -23,21 +23,25 @@
 
         <form id="login-form" autocomplete="off" novalidate>
             <input type="password" id="login-pin" class="input pin-input" inputmode="numeric"
-                   pattern="[0-9]*" maxlength="6" placeholder="••••" aria-label="PIN" autofocus>
+                   pattern="[0-9]*" maxlength="6" placeholder="••••••" aria-label="PIN" autofocus>
             <div class="auth-error" id="login-error" role="alert"></div>
-            <button type="submit" class="btn btn-primary btn-block" id="login-submit" style="margin-top:6px">Masuk</button>
+            <button type="submit" class="btn btn-primary btn-block st-fe7b4979" id="login-submit">Masuk</button>
         </form>
 
         <p class="auth-hint">
-            Demo PIN &mdash; Owner: <strong>1234</strong> &middot; Kasir: <strong>0000</strong><br>
-            <a href="{{ route('visitor') }}" style="color:var(--brand);font-weight:600">Buka menu pengunjung &rarr;</a>
+            @if (app()->environment(['local', 'testing']))
+                Demo PIN &mdash; Owner: <strong>123456</strong> &middot; Kasir: <strong>000000</strong><br>
+            @else
+                Gunakan PIN yang diberikan owner. Jangan bagikan PIN.<br>
+            @endif
+            <a href="{{ route('visitor') }}" class="st-748d7238">Buka menu pengunjung &rarr;</a>
         </p>
     </div>
 </div>
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
 (() => {
     const form = document.getElementById('login-form');
     const pin = document.getElementById('login-pin');

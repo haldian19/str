@@ -130,10 +130,25 @@ class MenuService
         }
 
         if (filter_var($path, FILTER_VALIDATE_URL)) {
+            $parts = parse_url($path);
+            $host = strtolower((string) ($parts['host'] ?? ''));
+            $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+            $currentHost = strtolower((string) request()->getHost());
+            $pathPart = (string) ($parts['path'] ?? '');
+
+            // Normalisasi URL lokal/legacy ke path relatif agar same-origin dan lolos CSP.
+            $isLocalHost = in_array($host, ['127.0.0.1', 'localhost', '::1', $currentHost], true);
+            if (in_array($scheme, ['http', 'https'], true) && $isLocalHost && str_starts_with($pathPart, '/storage/')) {
+                return $pathPart;
+            }
+
             return $path;
         }
 
-        return Storage::disk('public')->url($path);
+        // Gunakan path relatif agar tetap same-origin (menghindari mismatch localhost vs 127.0.0.1 / APP_URL).
+        $normalized = ltrim(str_replace('\\', '/', $path), '/');
+
+        return '/storage/'.$normalized;
     }
 
     private function generateCode(): string
