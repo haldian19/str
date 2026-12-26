@@ -57,6 +57,8 @@ class DatabaseSeeder extends Seeder
 
     private function seedCatalog(): void
     {
+        $this->publishSeedMenuImages();
+
         if (Menu::query()->exists()) {
             return;
         }
@@ -244,6 +246,34 @@ class DatabaseSeeder extends Seeder
             }
 
             $menu->update(['cost' => $cost]);
+        }
+    }
+
+    /**
+     * Salin file gambar seed ke storage publik agar seeder bisa dipakai di mesin/DB baru.
+     */
+    private function publishSeedMenuImages(): void
+    {
+        $source = database_path('seeders/assets/menu-images');
+        if (! is_dir($source)) {
+            return;
+        }
+
+        $target = storage_path('app/public/menu-images');
+        if (! is_dir($target)) {
+            mkdir($target, 0775, true);
+        }
+
+        $files = [];
+        foreach (['jpg', 'jpeg', 'png', 'webp'] as $ext) {
+            $files = array_merge($files, glob($source.'/*.'.$ext) ?: []);
+        }
+
+        foreach ($files as $file) {
+            $destination = $target.DIRECTORY_SEPARATOR.basename($file);
+            if (! is_file($destination)) {
+                copy($file, $destination);
+            }
         }
     }
 
