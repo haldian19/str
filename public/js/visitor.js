@@ -647,7 +647,7 @@
             return;
         }
         if (!state.proofFile) {
-            toast('Unggah bukti pembayaran QRIS terlebih dahulu.', 'error');
+            toast('Unggah bukti pembayaran terlebih dahulu.', 'error');
             dropzone.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
@@ -723,7 +723,7 @@
             preview.style.display = 'none';
             preview.classList.add('st-6b99de8b');
             preview.removeAttribute('src');
-            hint.innerHTML = 'Klik atau seret foto/screenshot bukti QRIS ke sini.<br><span class="muted">JPG, PNG, atau WEBP. Maksimal 2 MB.</span>';
+            hint.innerHTML = 'Klik atau seret foto/screenshot bukti pembayaran ke sini.<br><span class="muted">JPG, PNG, atau WEBP. Maksimal 2 MB.</span>';
             $('payment-note').value = '';
             renderCart();
         } catch (exception) {

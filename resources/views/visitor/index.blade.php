@@ -19,7 +19,7 @@
         <div class="visitor-steps" id="visitor-steps">
             <span class="visitor-step active" data-step-label="1">1. Pilih Menu</span>
             <span class="visitor-step" data-step-label="2">2. Pemesan</span>
-            <span class="visitor-step" data-step-label="3">3. Bayar QRIS</span>
+            <span class="visitor-step" data-step-label="3">3. Bayar</span>
             <span class="visitor-step" data-step-label="4">4. Selesai</span>
         </div>
         <button type="button" class="btn btn-secondary visitor-lookup-trigger" id="toggle-lookup-btn"><i class="fa-solid fa-magnifying-glass"></i> Cek Status Pesanan</button>
@@ -86,7 +86,7 @@
     <section id="visitor-step-identity" class="st-6b99de8b">
         <div class="panel visitor-card">
             <h2>Data Pemesan</h2>
-            <p class="sub">Isi nama dan nomor HP agar pesanan mudah dipanggil kasir. Pembayaran QRIS dilakukan setelah data ini lengkap.</p>
+            <p class="sub">Isi nama dan nomor HP agar pesanan mudah dipanggil kasir. Pembayaran dilakukan setelah data ini lengkap.</p>
 
             <div class="identity-grid">
                 <div class="field">
@@ -101,7 +101,7 @@
 
             <div class="st-f178c8d9">
                 <button class="btn btn-secondary" id="visitor-back-menu">&larr; Kembali ke Menu</button>
-                <button class="btn btn-primary" id="visitor-to-payment-confirm">Lanjut ke Pembayaran QRIS</button>
+                <button class="btn btn-primary" id="visitor-to-payment-confirm">Lanjut ke Pembayaran</button>
             </div>
         </div>
     </section>
@@ -110,7 +110,7 @@
     <section id="visitor-step-payment" class="st-6b99de8b">
         <div class="visitor-menu-layout visitor-payment-layout">
             <div class="panel visitor-card visitor-payment-summary">
-                <h2>Pembayaran QRIS</h2>
+                <h2>Pembayaran</h2>
                 <p class="sub">Periksa pesanan Anda, scan QRIS, lalu unggah bukti pembayaran. Kasir akan memverifikasi sebelum pesanan diproses.</p>
 
                 <div class="visitor-line"><strong>Pesanan untuk</strong><span id="payment-customer"></span></div>
@@ -126,7 +126,7 @@
                     <label class="st-70ad75da">Bukti Pembayaran (wajib)</label>
                     <div class="dropzone" id="proof-dropzone" role="button" tabindex="0">
                         <input type="file" id="proof-input" accept="image/jpeg,image/png,image/webp" hidden>
-                        <div id="proof-hint">Klik atau seret foto/screenshot bukti QRIS ke sini.<br><span class="muted">JPG, PNG, atau WEBP. Maksimal 2 MB.</span></div>
+                        <div id="proof-hint">Klik atau seret foto/screenshot bukti pembayaran ke sini.<br><span class="muted">JPG, PNG, atau WEBP. Maksimal 2 MB.</span></div>
                         <img id="proof-preview" class="proof-preview st-6b99de8b" alt="Pratinjau bukti pembayaran">
                     </div>
                 </div>
@@ -144,12 +144,12 @@
 
             <div class="panel visitor-card visitor-cart">
                 <div class="qris-box">
-                    <div class="st-a848666e">Scan QRIS Starbas Coffee</div>
+                    <div class="st-a848666e">Scan untuk Bayar</div>
                     <img id="qris-image" class="qris-image" src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=STARBAS-COFFEE-QRIS-PEMBAYARAN&margin=0" alt="QRIS Starbas Coffee" loading="eager" decoding="async">
                 <div id="qris-fallback" class="qris-fallback">QR tidak bisa dimuat. Coba refresh halaman atau gunakan koneksi internet lain.</div>
                     <p class="muted st-82460327">Bayar sesuai total <strong id="qris-total-hint">-</strong>, lalu unggah foto/screenshot bukti pembayaran.</p>
                 </div>
-                <div class="pill-note st-d6f2af6e">Pesanan baru diproses setelah kasir memverifikasi bukti QRIS.</div>
+                <div class="pill-note st-d6f2af6e">Pesanan baru diproses setelah kasir memverifikasi bukti pembayaran.</div>
             </div>
         </div>
     </section>
